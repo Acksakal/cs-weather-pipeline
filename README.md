@@ -58,6 +58,21 @@ WeatherPipeline/
 
 **Checklist when "it can't find my class":** Is the file in a project that's compiled? Is there a project reference? Is the type `public`? Is there a matching `using`?
 
+## Design decisions
+
+### Day 1: models and storage
+
+- **Models cannot change after creation.** The constructor checks every value and there are no setters, so a reading that exists is valid. If it could change, it could become invalid, or its key could stop matching the one it is stored under.
+- **Models are sealed records.** Two readings with the same values are equal, which the archive round-trip test needs.
+- **Measurements are `double`.** Sensor values are approximate, and a `double` takes half the space of a `decimal`. `NaN` and infinity are rejected.
+- **Timestamps are `DateTimeOffset` with offset zero.** Anything else is refused, so a local time cannot slip in.
+- **Keys.** Station: its id. Reading: station id + timestamp, so two stored readings cannot share a key. Alert: station id + timestamp + rule name, because one reading can break several rules. Ids are case-sensitive.
+- **Duplicate key: the first item stays and `TryAdd` returns `false`.** A bad line must never stop an import, so this is not an exception, and the caller can still count and report it.
+- **Missing key: `TryGet` and `Remove` return `false`.** Not finding something is a normal outcome.
+- **Storage is given a function that extracts the key.** One generic type serves every model, and models need no storage interface.
+- **Listing and filtering return copies,** so callers cannot alter the store's collection, and the store can change while they loop.
+- **The store is not thread-safe yet.** Concurrent import (day 6) must address this.
+
 ## Delivery plan (7 days)
 
 | Day | Focus | Done when… |
