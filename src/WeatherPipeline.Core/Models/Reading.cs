@@ -17,10 +17,10 @@ public sealed record Reading
     {
         StationId = Guard.StationId(stationId, nameof(stationId));
         Timestamp = Guard.Utc(timestamp, nameof(timestamp));
-        TemperatureC = Guard.InRange(temperatureC, -60, 60, nameof(temperatureC));
-        HumidityPct = Guard.InRange(humidityPct, 0, 100, nameof(humidityPct));
-        PressureHPa = Guard.InRange(pressureHPa, 870, 1085, nameof(pressureHPa));
-        WindSpeedMs = Guard.InRange(windSpeedMs, 0, 120, nameof(windSpeedMs));
+        TemperatureC = Guard.InRange(temperatureC, ReadingLimits.TemperatureC, nameof(temperatureC));
+        HumidityPct = Guard.InRange(humidityPct, ReadingLimits.HumidityPct, nameof(humidityPct));
+        PressureHPa = Guard.InRange(pressureHPa, ReadingLimits.PressureHPa, nameof(pressureHPa));
+        WindSpeedMs = Guard.InRange(windSpeedMs, ReadingLimits.WindSpeedMs, nameof(windSpeedMs));
     }
 
     public string StationId { get; }
