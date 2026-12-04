@@ -107,8 +107,16 @@ public sealed class StationFileReaderTests : IDisposable
     [Fact]
     public void Read_PathIsDirectory_Throws() => AssertUnusable(_directory.FullPath);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Read_BlankPath_IsABugNotABadFile(string path) =>
+        // Thrown at the call, before any looping: the result is never enumerated here.
+        Assert.Throws<ArgumentException>(() => StationFileReader.Read(path));
+
     [Fact]
-    public void Read_BlankPath_Throws() => AssertUnusable("");
+    public void Read_NullPath_IsABugNotABadFile() =>
+        Assert.Throws<ArgumentNullException>(() => StationFileReader.Read(null!));
 
     [Fact]
     public void Read_EmptyFile_Throws() =>

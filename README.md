@@ -126,6 +126,7 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 ### Day 2: generator, parsing and errors
 
 - **A bad line is a value, an unusable file is an exception.** Bad lines are expected, and 10% of 100,000 lines would make exceptions slow, so the parser returns a `ParseResult` that holds either a reading or a rejection. A missing, unreadable, empty or wrongly headed file throws `StationFileException`; the importer catches only that type, reports the file and goes on. Any other exception is a bug and is not hidden.
+- **A blank path is a bug in the caller, not a bad file.** A null, empty or whitespace-only path throws `ArgumentException` straight away and is never turned into `StationFileException`. Otherwise a bug would be reported as "file cannot be opened" and someone would go looking at files that are fine. Text typed by the user is checked by the console app before it reaches Core (FR-U2). A well-formed path that leads nowhere (missing, locked, a directory) is still a bad file. The importer checks every path before importing any, so a bug has no half-done effects. The reader checks its path when it is called, not when the loop starts, because a check inside an iterator would only run at the first loop step.
 - **Each rejected line has one kind: the first problem found.** Order: empty line, field count, empty field, format, range, station. Counts per kind therefore add up to the number of rejected lines.
 - **`12,5` counts as a wrong number of fields.** The separator is also a comma, so it cannot be told apart from two fields.
 - **The file's station is the most common id in its first 100 lines.** If the first line decided, one wrong first line would reject all the others. A fixed number of lines keeps memory use constant.
@@ -135,6 +136,47 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **Time order inside a file is not checked,** because it is not one of the six kinds of problem.
 - **One seeded random generator produces everything,** in a fixed order, with a fixed line ending, culture and start date. This makes the files identical every time.
 - **The number of broken lines is exact and the kinds take turns,** so every kind occurs. Settings that give fewer than six broken lines per file are refused, unless the share is zero.
+
+### Day 3: streaming import and binary archive
+
+- **The import never holds more than one line, apart from the first 100.** The reader yields one result at a time and the importer only counts. Readings go wherever the caller sends them, so the import itself keeps nothing.
+- **Every file gets a summary:** lines read, accepted, rejected per kind (all six kinds listed, zeros too) and duration. "Lines read" means lines after the header, so it always equals accepted + rejected. A file that stops early still gets a summary, with its error.
+- **The summary is a class, not a record.** It holds a dictionary and a duration, so value equality would mean nothing.
+- **Archive layout.** A 16-byte header holds the letters `WPAR`, the format version and the body length. Then comes the body: each station id once, then per reading a station index, the UTC ticks and four `double`s (41 bytes). The file ends with a SHA-256 hash of the body.
+  - **Letters:** a file of another type is refused before anything else is read.
+  - **Version:** first in the header after the letters, so a future format can change everything after it. Any version other than 1 is refused.
+  - **Body length:** a truncated file is detected and reported as truncated, instead of failing somewhere in the middle.
+  - **Hash:** a changed byte anywhere is detected. A plain sum could miss two changes that cancel out.
+- **Values are stored exactly** (all 64 bits of each `double`, and ticks rather than text), so a round trip gives identical readings. Storing values as `float` or as tenths would be smaller but would change some values.
+- **Station ids are stored once,** not once per reading. This saves 5 bytes per reading and is why the archive is smaller than the text.
+- **Loading is all or nothing.** The header, the length and the hash are checked before any reading is built, and the list is returned only at the end. Each reading goes through its constructor again, so even a faulty writer cannot create an invalid one.
+- **Saving writes a temporary file and then renames it,** so a failed save never leaves a half-written archive or destroys the previous one.
+- **Problems with an archive throw `ArchiveException`,** with a message for the user. As on Day 2, only file-related errors are converted. Anything else is a bug and is not hidden.
+- **The order of readings is kept,** so the loaded list equals the saved list item by item.
+
+## Measured numbers
+
+From `StreamingMeasurementTests` (run them with `dotnet test --filter "FullyQualifiedName~StreamingMeasurementTests" --logger "console;verbosity=detailed"`). Machine: the author's Windows 10 PC, .NET 10, Debug build.
+
+**Memory during import (FR-I1).** Live managed memory after a full garbage collection, sampled every 50,000 lines, minus the amount before the import. Readings are counted and dropped, so only the import itself is measured.
+
+| File | Size | Peak extra live memory |
+|---|---|---|
+| 100,000 lines | 4.4 MB | 21 KB |
+| 1,000,000 lines | 44.5 MB | 21 KB |
+
+Ten times the data uses the same memory: the reader's buffer and the first 100 lines.
+
+**Archive size (FR-A2).** 5 stations × 100,000 lines, 10% broken, seed 42. Of these lines, 450,000 are valid readings.
+
+| | Bytes |
+|---|---|
+| Text files | 23,486,124 |
+| Archive | 18,450,087 (79%) |
+
+The text includes the broken lines, which are not archived. Per valid reading, the archive takes 41 bytes and a text line about 48.
+
+**Sequential import (for NFR-7):** 5 × 100,000 lines into the in-memory store in 0.89 s.
 
 ## Delivery plan (7 days)
 

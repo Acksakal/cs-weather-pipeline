@@ -10,21 +10,29 @@ public static class StationFileReader
     private const int SampleSize = 100;
 
     /// <summary>
-    /// Returns one result per line after the header. The file is opened when the caller starts
-    /// looping, so that is also when errors appear.
+    /// Returns one result per line after the header. The path is checked at once; the file is
+    /// opened when the caller starts looping, so that is when problems with the file appear.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The path is null, empty or only whitespace. This is a bug in the caller, not a bad file:
+    /// text typed by the user must be checked before it gets here.
+    /// </exception>
     /// <exception cref="StationFileException">
     /// The file is missing, cannot be read, or has the wrong header.
     /// </exception>
     public static IEnumerable<ParseResult> Read(string path)
     {
+        // Not an iterator itself, so this check runs at the call and not at the first loop step.
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return ReadLines(path);
+    }
+
+    private static IEnumerable<ParseResult> ReadLines(string path)
+    {
         using var reader = Open(path);
 
-        var header = ReadLine(reader, path);
-        if (header is null)
-        {
-            throw new StationFileException(path, $"The file '{path}' is empty: it has no header.");
-        }
+        var header = ReadLine(reader, path) ?? throw new StationFileException(path, $"The file '{path}' is empty: it has no header.");
+        
         if (header.Trim() != StationFileFormat.Header)
         {
             throw new StationFileException(
@@ -86,7 +94,8 @@ public static class StationFileReader
         }
     }
 
-    // Only failures caused by the file or its path. Anything else is a bug and must not be hidden.
+    // Only failures caused by the file system. ArgumentException is left out on purpose: the path
+    // was checked in Read, so one here would be a bug, and a bug must not look like a bad file.
     private static bool IsReadFailure(Exception e) =>
-        e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+        e is IOException or UnauthorizedAccessException or NotSupportedException;
 }

@@ -25,10 +25,66 @@ public sealed class StationFileImporterTests : IDisposable
 
         var result = Assert.Single(CreateImporter().Import(paths));
 
-        Assert.Equal(new FileImportResult(paths[0], 9_000, 1_000, Error: null), result);
         Assert.True(result.IsComplete);
+        Assert.Equal(paths[0], result.FilePath);
+        Assert.Equal(10_000, result.LinesRead);
+        Assert.Equal(9_000, result.Accepted);
+        Assert.Equal(1_000, result.Rejected);
+        // The generator takes the six kinds in turn: 1,000 = 4 × 167 + 2 × 166.
+        Assert.Equal([167L, 167L, 167L, 167L, 166L, 166L], Enum.GetValues<ProblemKind>().Select(k => result.RejectedByKind[k]));
         Assert.Equal(9_000, _accepted.Count);
         Assert.Equal(1_000, _rejected.Count);
+    }
+
+    [Fact]
+    public void Import_HandMadeFile_SummaryMatches() // FR-I2
+    {
+        var path = _directory.WriteLines(
+            "a.csv",
+            StationFileFormat.Header,
+            "A,2026-01-15T12:00:00Z,20,50,1013,5",
+            "",                                      // EmptyLine
+            "A,2026-01-15T12:01:00Z,20,50,1013",     // WrongFieldCount
+            "A,2026-01-15T12:02:00Z, ,50,1013,5",    // EmptyField
+            "A,2026-01-15T12:03:00Z,abc,50,1013,5",  // InvalidFormat
+            "A,2026-13-40T12:04:00Z,20,50,1013,5",   // InvalidFormat
+            "A,2026-01-15T12:05:00Z,99,50,1013,5",   // OutOfRange
+            "B,2026-01-15T12:06:00Z,20,50,1013,5",   // StationMismatch
+            "A,2026-01-15T12:07:00Z,20,50,1013,5",
+            "A,2026-01-15T12:08:00Z,20,50,1013,5");
+
+        var result = Assert.Single(CreateImporter().Import([path]));
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(10, result.LinesRead);
+        Assert.Equal(3, result.Accepted);
+        Assert.Equal(7, result.Rejected);
+        Assert.Equal(
+            new Dictionary<ProblemKind, long>
+            {
+                [ProblemKind.WrongFieldCount] = 1,
+                [ProblemKind.EmptyField] = 1,
+                [ProblemKind.InvalidFormat] = 2,
+                [ProblemKind.OutOfRange] = 1,
+                [ProblemKind.EmptyLine] = 1,
+                [ProblemKind.StationMismatch] = 1,
+            },
+            result.RejectedByKind);
+        Assert.Equal(result.LinesRead, result.Accepted + result.RejectedByKind.Values.Sum());
+        Assert.True(result.Duration >= TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Import_UnusableFile_SummaryHasErrorAndZeroCounts()
+    {
+        var path = _directory.WriteLines("wrong.csv", "something else", "A,2026-01-15T12:00:00Z,20,50,1013,5");
+
+        var result = Assert.Single(CreateImporter().Import([path]));
+
+        Assert.False(result.IsComplete);
+        Assert.Contains("wrong header", result.Error);
+        Assert.Equal(0, result.LinesRead);
+        Assert.All(result.RejectedByKind.Values, count => Assert.Equal(0, count));
     }
 
     [Fact]
@@ -46,6 +102,19 @@ public sealed class StationFileImporterTests : IDisposable
         Assert.Equal([first, missing, wrongHeader, locked, last], results.Select(result => result.FilePath));
         Assert.Equal([true, false, false, false, true], results.Select(result => result.IsComplete));
         Assert.Equal(["A", "B"], _accepted.Select(reading => reading.StationId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Import_BlankPath_ThrowsBeforeImportingAnything(string? blank)
+    {
+        var valid = WriteValidFile("A");
+
+        Assert.Throws<ArgumentException>(() => CreateImporter().Import([valid, blank!]));
+
+        Assert.Empty(_accepted);
     }
 
     [Fact]
