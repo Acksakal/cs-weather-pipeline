@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WPAR: ReadingArchive as a play</title>
+<style>
+:root{
+  --bg:#141413; --panel:#1d1c1a; --panel2:#252421; --inset:#2c2a26; --ink:#ece9e2; --soft:#cfc9be; --mute:#9c978d; --line:#3a3833;
+  --mono:ui-monospace,'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace; --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --k-magic:#f472b6; --k-version:#c084fc; --k-bodylen:#fbbf24; --k-scount:#34d399; --k-slen:#2dd4bf; --k-sid:#99f6e4; --k-rcount:#a3e635;
+  --k-ridx:#60a5fa; --k-ticks:#fb923c; --k-dbl0:#fca5a5; --k-dbl1:#7dd3fc; --k-dbl2:#d8b4fe; --k-dbl3:#cbd5e1; --k-hash:#f87171;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);color-scheme:dark}
+main{max-width:1280px;margin:0 auto;padding:26px 18px 60px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:20px;margin:40px 0 10px}
+h3.sub{font-size:15px;margin:22px 0 8px;color:#f3e7c9}
+.lede{color:var(--mute);margin:0 0 16px;max-width:1000px}
+p{max-width:1000px}
+code{font-family:var(--mono);font-size:.88em;background:var(--inset);padding:0 4px;border-radius:4px}
+.bubble code{background:#ece4cf}
+
+.cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:14px}
+.castm{display:flex;gap:9px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.castm svg{width:30px;height:40px;flex:none}
+.castm b{display:block;font-size:13.5px}
+.castm span{font-size:12px;color:var(--mute);line-height:1.3;display:block}
+
+.controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 0 0;padding:10px 12px;border-bottom:0}
+.controls button{font:600 13.5px var(--sans);border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}
+.controls button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.controls button:disabled{opacity:.4;cursor:default}
+.dots{display:flex;gap:4px;flex-wrap:wrap;flex:1;justify-content:flex-end}
+.dots button{width:26px;height:24px;padding:0;font:600 11px var(--mono);border-radius:6px}
+.dots button.on{background:#b91c1c;border-color:#ef4444;color:#fff}
+.dots button.seen{color:var(--soft)}
+.dots .act{font:700 10px var(--mono);color:#d6b25e;align-self:center;margin:0 2px 0 6px}
+.keys{font-size:12px;color:#6f6a62}
+
+.theatre{position:relative;background:#0c0b0a;border:1px solid var(--line);border-radius:0 0 12px 12px;overflow:hidden}
+.marquee{text-align:center;padding:10px 12px 8px;background:linear-gradient(#2a1410,#1a0d0a);border-bottom:3px solid #7a5a1e}
+.marquee .sn{font:700 11px var(--mono);letter-spacing:.2em;color:#d6b25e;text-transform:uppercase}
+.marquee .st{font:700 20px Georgia,'Times New Roman',serif;color:#f3e7c9;margin-top:2px}
+.stagewrap{position:relative;aspect-ratio:16/6.6;min-height:440px}
+.stage{position:absolute;inset:0;background:radial-gradient(ellipse 60% 70% at 50% 18%,rgba(255,236,190,.12),transparent 70%),linear-gradient(#16120f 0 66%,transparent 66%)}
+.floor{position:absolute;left:0;right:0;bottom:0;height:34%;background:repeating-linear-gradient(90deg,#4a2f1c 0 58px,#3f2817 58px 60px),#4a2f1c;border-top:3px solid #6b4426;box-shadow:inset 0 14px 30px rgba(0,0,0,.45)}
+.curtain{position:absolute;top:0;bottom:0;width:4.5%;z-index:9;background:repeating-linear-gradient(90deg,#7f1d1d 0 10px,#991b1b 10px 18px,#6b1414 18px 22px);box-shadow:0 0 30px rgba(0,0,0,.7)}
+.curtain.l{left:0;border-radius:0 0 40% 0}.curtain.r{right:0;border-radius:0 0 0 40%}
+.valance{position:absolute;top:0;left:0;right:0;height:5.5%;z-index:10;background:repeating-linear-gradient(90deg,#991b1b 0 22px,#7f1d1d 22px 44px);border-bottom:3px solid #b8860b;border-radius:0 0 50% 50%/0 0 30% 30%}
+.dir{position:absolute;left:27%;right:27%;top:6.3%;z-index:5;text-align:center;font:italic 13.5px Georgia,serif;color:#cdbf9f}
+
+.wall{position:absolute;top:7%;z-index:5;width:21%;background:#2b2118;border:3px solid #6b4426;border-radius:6px;padding:6px 8px;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.wall.l{left:5.3%}.wall.r{right:5.3%}
+.wall h5{margin:0 0 4px;font:700 10px var(--mono);letter-spacing:.12em;color:#d6b25e;text-transform:uppercase}
+.kvw{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;font:11px var(--mono);color:#d6d3d1}
+.kvw b{color:#fff;text-align:right;word-break:break-all}
+.kvw b.chg{color:#fde047;animation:hl 1.2s}
+.kvw .none{grid-column:1/-1;color:#6f6a62;font-style:italic}
+@keyframes hl{from{background:rgba(250,204,21,.35)}to{background:transparent}}
+.disk{margin-top:5px;border-top:1px dashed #57534e;padding-top:4px;font:10.5px var(--mono);color:#a8a29e}
+.disk span{display:inline-block;background:#3f3a33;color:#f5f5f4;border-radius:3px;padding:0 4px;margin:2px 3px 0 0}
+.disk span.tmp{background:#78350f}
+
+.actor{position:absolute;bottom:3%;transform:translateX(-50%);transition:left 1.1s cubic-bezier(.5,0,.3,1),opacity .6s,filter .6s;z-index:4;text-align:center;width:84px}
+.actor svg{width:60px;height:80px;display:block;margin:0 auto;transition:transform .6s}
+.actor.back{bottom:27%;z-index:2}
+.actor.back svg{width:54px;height:72px}
+.actor .plate{font:700 10px var(--mono);color:var(--c);margin-top:2px;white-space:nowrap;text-shadow:0 1px 2px #000}
+.actor .badge{position:absolute;left:50%;transform:translateX(-50%);top:-22px;font:700 9.5px var(--mono);color:#fff;background:var(--b);border-radius:4px;padding:1px 5px;white-space:nowrap;box-shadow:0 1px 3px #000}
+.actor.talk svg{animation:bob .5s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-4px)}}
+.actor.ghost{opacity:0}
+.actor.dim{filter:brightness(.5) grayscale(.5)}
+.icon{position:absolute;left:70%;top:-4px;font:700 12px var(--mono);color:#cbd5e1;animation:float 1.6s ease-in-out infinite;white-space:nowrap}
+@keyframes float{50%{transform:translateY(-6px)}}
+
+.desk{position:absolute;bottom:22%;width:13%;height:8%;transform:translateX(-50%);z-index:3;background:linear-gradient(#57534e,#3f3c37);border:2px solid #a8a29e;border-radius:4px}
+.desk .lbl,.door .lbl,.funnel .lbl{position:absolute;left:50%;transform:translateX(-50%);font:600 9.5px var(--mono);color:#d6b25e;white-space:nowrap}
+.desk .lbl{bottom:-16px}
+.desk .cursor{position:absolute;top:-15px;left:50%;transform:translateX(-50%);background:#fde047;color:#1c1917;font:700 10px var(--mono);padding:1px 6px;border-radius:3px;white-space:nowrap;box-shadow:2px 2px 0 rgba(0,0,0,.4)}
+.door{position:absolute;bottom:27%;width:7%;height:25%;transform:translateX(-50%);z-index:1;background:linear-gradient(#3b2a1d,#2a1d14);border:3px solid #8b5e34;border-bottom:0;border-radius:40px 40px 0 0}
+.door .sign{position:absolute;top:20%;left:50%;transform:translateX(-50%);font:700 9px var(--mono);color:#fff;background:#57534e;border-radius:4px;padding:1px 5px;white-space:nowrap}
+.door .lbl{bottom:-16px}
+.funnel{position:absolute;bottom:3%;width:4%;transform:translateX(-50%);z-index:3;height:12%;transition:opacity .5s}
+.funnel i{position:absolute;inset:0;background:#d6b25e;clip-path:polygon(0 0,100% 0,62% 55%,62% 100%,38% 100%,38% 55%)}
+.funnel .lbl{bottom:-15px;color:#fca5a5}
+.funnel.off{opacity:0}
+
+svg.pointer{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none}
+.bubble{position:absolute;z-index:8;background:#fbf7ec;color:#1d1c1a;border:3px solid #1d1c1a;border-radius:10px;padding:8px 12px;font:14px/1.45 var(--sans);box-shadow:4px 4px 0 rgba(0,0,0,.55);transition:left .4s;opacity:0}
+.bubble.show{opacity:1;animation:pop .3s}
+@keyframes pop{from{transform:scale(.88);opacity:0}}
+.bubble .who{font:700 11px var(--mono);color:var(--c);filter:brightness(.6);display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:.05em}
+dfn{font-style:normal;border-bottom:2px dotted currentColor;cursor:help;font-weight:600}
+.bubble dfn{color:#7c2d12}
+.hx{font:700 .92em var(--mono);background:#1d1c1a;color:#fde68a;padding:0 4px;border-radius:3px;white-space:nowrap}
+
+/* byte board under the stage */
+.boardwrap{border-top:3px solid #6b4426;background:#0f0e0d;padding:8px 12px 10px;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.boardwrap h5{margin:0 0 4px;font:700 10px var(--mono);letter-spacing:.12em;color:#d6b25e;text-transform:uppercase;width:100%}
+.hexb{font:12px/1.5 var(--mono);display:grid;grid-template-columns:auto repeat(16,1.9em) 1em auto;column-gap:2px;align-items:center}
+.hexb .off{color:#6f6a62;padding-right:8px}
+.hexb .colh{color:#6f6a62;text-align:center}
+.hexb .c{text-align:center;border-radius:3px;color:#57534e;outline:1px solid transparent;transition:background .3s}
+.hexb .c.w{color:var(--kc);background:color-mix(in srgb,var(--kc) 14%,transparent)}
+.hexb .c.ph{outline:1px dashed #fbbf24;color:#a8a29e}
+.hexb .c.hl{background:color-mix(in srgb,var(--kc) 42%,transparent);color:#fff}
+.hexb .c.cur{box-shadow:inset 0 -3px 0 #fde047}
+.hexb .c.endcur{box-shadow:inset 3px 0 0 #fde047}
+.hexb .asc{color:#a8a29e;white-space:pre;padding-left:6px}
+.boardnote{font-size:12px;color:var(--mute);max-width:330px}
+.boardnote b{color:var(--soft)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font:11px var(--mono);margin-top:4px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--kc);margin-right:4px;vertical-align:-1px}
+
+.below{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:950px){.below{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+.panel h3{margin:0 0 8px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.script{list-style:none;margin:0;padding:0}
+.script li{padding:6px 8px;border-radius:7px;margin-bottom:3px;font-size:14px;color:var(--mute);cursor:pointer;border-left:3px solid transparent}
+.script li b{font:700 11px var(--mono);color:var(--c);margin-right:6px;text-transform:uppercase}
+.script li.done{color:var(--soft)}
+.script li.cur{background:var(--inset);color:var(--ink);border-left-color:var(--c)}
+.script li.sd{font-style:italic;font-family:Georgia,serif;color:#b8aa8a}
+details.bts{margin-top:10px;font-size:12.5px;color:var(--mute)}
+details.bts summary{cursor:pointer;font:600 11.5px var(--mono)}
+details.bts div{margin-top:6px;background:var(--inset);border-radius:6px;padding:8px 10px;font:12px/1.6 var(--mono);color:var(--soft);white-space:pre-wrap}
+.terms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.term{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;transition:box-shadow .3s,border-color .3s}
+.term h4{margin:0 0 3px;font-size:14px;color:#f3e7c9}
+.term p{margin:0;font-size:13.5px;color:var(--soft);line-height:1.45}
+.term .like{display:block;margin-top:4px;font-size:12.5px;color:#d6b25e}
+.term.flash{border-color:#d6b25e;box-shadow:0 0 0 3px rgba(214,178,94,.35)}
+#allTerms .term{background:var(--panel)}
+.note{font-size:12.5px;color:var(--mute)}
+
+/* PowerShell */
+.ps{background:#012456;border:1px solid #2b4a7a;border-radius:10px;padding:14px 16px;overflow-x:auto;font:13px/1.45 var(--mono);color:#eef}
+.ps pre{margin:0;font:inherit;white-space:pre}
+.ps .prompt{color:#eef}
+.ps .cmd{color:#fde047}
+.ps .arg{color:#93c5fd}
+.ps .dimh{color:#9fb3d9}
+.ps span[data-i]{border-radius:2px;cursor:default}
+.ps span[data-i].k{color:var(--kc)}
+.ps span[data-i].on{background:color-mix(in srgb,var(--kc) 45%,transparent);color:#fff}
+.pstools{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.pstools button,.sims button{font:600 12.5px var(--sans);border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer}
+.pstools button.on,.sims button.on{background:#d6b25e;color:#1c1917;border-color:#d6b25e}
+table.fields{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}
+table.fields th,table.fields td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+table.fields th{font:600 11.5px var(--mono);color:var(--mute);text-transform:uppercase}
+table.fields td.m{font-family:var(--mono);font-size:12px;white-space:nowrap}
+table.fields td.bytes{font-family:var(--mono);font-size:12px;color:var(--kc);word-break:break-all;max-width:330px}
+table.fields tr.grp td{background:var(--inset);font:700 11px var(--mono);color:#d6b25e;letter-spacing:.08em;text-transform:uppercase}
+table.fields tr:hover td{background:#22211e}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--kc);margin-right:6px}
+
+/* simulator */
+.sims{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.sims .grp{width:100%;font:700 11px var(--mono);color:var(--mute);letter-spacing:.08em;text-transform:uppercase;margin-top:6px}
+.simgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:950px){.simgrid{grid-template-columns:1fr}}
+.mini{font:11.5px/1.5 var(--mono);white-space:pre;overflow-x:auto;background:#0f0e0d;border-radius:8px;padding:8px 10px;color:#a8a29e}
+.mini .d{background:#b91c1c;color:#fff;border-radius:2px}
+.mini .x{color:#57534e}
+.steps{list-style:none;margin:0;padding:0;font-size:13.5px}
+.steps li{padding:4px 0 4px 26px;position:relative;border-bottom:1px solid #2a2926}
+.steps li::before{position:absolute;left:4px;top:4px;font-weight:700}
+.steps li.ok::before{content:"✓";color:#4ade80}
+.steps li.bad::before{content:"✗";color:#f87171}
+.steps li.skip::before{content:"·";color:#6f6a62}
+.steps li.skip{color:var(--mute)}
+.verdict{margin-top:10px;border-radius:8px;padding:10px 12px;font-size:14px}
+.verdict.good{background:#052e16;border:1px solid #166534}
+.verdict.badv{background:#2a0f0f;border:1px solid #7f1d1d}
+.verdict code{background:transparent;padding:0;color:#fde68a}
+.verdict table{border-collapse:collapse;margin-top:6px;font:12px var(--mono)}
+.verdict td,.verdict th{padding:2px 8px;border-bottom:1px solid #1f3d2a;text-align:right}
+.verdict th{color:var(--mute);font-weight:600}
+.simnote{font-size:13px;color:var(--soft);margin:0 0 8px}
+
+#tip{position:fixed;z-index:100;max-width:340px;background:#fbf7ec;color:#1d1c1a;border:2px solid #1d1c1a;border-radius:8px;padding:7px 10px;font:13px/1.45 var(--sans);box-shadow:3px 3px 0 rgba(0,0,0,.5);pointer-events:none;display:none}
+#tip b{display:block;font-size:13px}
+#tip .m{font-family:var(--mono);font-size:12px;color:#57534e}
+#tip .like{display:block;margin-top:3px;color:#7c2d12;font-size:12.5px}
+#tip code{background:#ece4cf}
+details.repro{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+details.repro summary{cursor:pointer;font-weight:600}
+details.repro pre{background:#0f0e0d;border-radius:8px;padding:10px 12px;overflow-x:auto;font:12.5px/1.5 var(--mono);color:var(--soft)}
+.caveats li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>WPAR <span style="font-weight:400;color:var(--mute)">· <code style="background:none;font-size:.85em">ReadingArchive</code>, as a play in two acts</span></h1>
+  <p class="lede">Act I follows <code>Save</code> as it writes three weather readings into one binary file, byte by byte. Act II follows <code>Load</code> as it distrusts that file, check by check, before building a single reading. The byte board under the stage shows the file as it really is at each line. After the play: the finished file as <code>Format-Hex</code> prints it, and a bench where you can damage the file and watch which check catches it. Dotted words show a definition on hover; click one to jump to its card.</p>
+
+  <div class="cast" id="cast"></div>
+
+  <div class="controls">
+    <button id="prevS">⏮ Scene</button>
+    <button id="prev">‹ Line</button>
+    <button class="primary" id="play">▶ Play</button>
+    <button id="next">Line ›</button>
+    <button id="nextS">Scene ⏭</button>
+    <span class="keys">← → line · Shift+← → scene · Space play</span>
+    <div class="dots" id="dots"></div>
+  </div>
+  <div class="theatre">
+    <div class="marquee"><div class="sn" id="sn"></div><div class="st" id="st"></div></div>
+    <div class="stagewrap" id="stagewrap">
+      <div class="stage"></div><div class="floor"></div>
+      <div class="valance"></div><div class="curtain l"></div><div class="curtain r"></div>
+      <div class="dir" id="dir"></div>
+      <div class="wall l" id="notebook"></div>
+      <div class="wall r" id="slate"></div>
+      <div id="set"></div>
+      <div id="actors"></div>
+      <svg class="pointer" id="pointer"></svg>
+      <div class="bubble" id="bubble"></div>
+    </div>
+    <div class="boardwrap">
+      <h5 id="boardTitle">The file's bytes</h5>
+      <div class="hexb" id="hexb"></div>
+      <div class="boardnote" id="boardnote"></div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="panel">
+      <h3>Script of this scene</h3>
+      <ol class="script" id="script"></ol>
+      <details class="bts"><summary>behind the scenes: the real code</summary><div id="btsText"></div></details>
+    </div>
+    <div class="panel">
+      <h3>New terms in this scene</h3>
+      <div class="terms" id="sceneTerms"></div>
+    </div>
+  </div>
+
+  <h2>After the play: <code style="font-size:.85em">Format-Hex .\readings.bin</code></h2>
+  <p>This is what PowerShell 7 prints for the 194-byte file the play wrote. The layout (Label line, offset column, 16 bytes, Ascii column) follows the Format-Hex example on Microsoft Learn. Hover any byte, in the hex or the Ascii column, to see which field it belongs to and what it decodes to.</p>
+  <div class="pstools" id="pstools">
+    <button data-m="color" class="on">Colour by field</button>
+    <button data-m="plain">Plain, as in the console</button>
+  </div>
+  <div class="ps"><pre id="ps"></pre></div>
+  <p class="note">Simulated, not captured: I can't run .NET or PowerShell here. The bytes come from a re-implementation of <code>Write</code> exactly as your code lays them out (little-endian numbers, 7-bit counts, length-prefixed UTF-8, SHA-256 of the body, length patched at offset 8), and the SHA-256 is re-checked by this page in your browser. In the Ascii column, bytes outside 0x20–0x7E are shown as <code>.</code> and bytes from 0x80 up as <code>?</code>, as in the Learn example; your console may render those high bytes differently. Your own <code>Save</code> with the same seven values should give the same 194 bytes (see the box at the end of this section).</p>
+  <div class="legend" id="legend"></div>
+  <table class="fields" id="fields"></table>
+
+  <details class="repro"><summary>Make the same file yourself and compare</summary>
+    <p>Call your own code with the same values. The <code>Reading</code> constructor call below has the same shape as the one in <code>ReadBody</code>. I don't have <code>Reading.cs</code>, so I can't promise it accepts these values; if it rejects one, pick values it accepts and the bytes for that field will differ.</p>
+<pre>var utc = TimeSpan.Zero;
+var readings = new[]
+{
+    new Reading("AST-01", new DateTimeOffset(2026, 12, 4, 6, 0, 0, utc), temperatureC: -18.5,  humidityPct: 82.0, pressureHPa: 1021.3, windSpeedMs: 4.2),
+    new Reading("KRG-02", new DateTimeOffset(2026, 12, 4, 6, 0, 0, utc), temperatureC: -14.0,  humidityPct: 77.5, pressureHPa: 1018.9, windSpeedMs: 6.8),
+    new Reading("AST-01", new DateTimeOffset(2026, 12, 4, 7, 0, 0, utc), temperatureC: -19.25, humidityPct: 84.0, pressureHPa: 1021.8, windSpeedMs: 3.9),
+};
+ReadingArchive.Save("readings.bin", readings);</pre>
+    <p>Then, in PowerShell 7: <code>Format-Hex .\readings.bin</code>. The first row should start <code>57 50 41 52 01 00 00 00 92</code>.</p>
+  </details>
+
+  <h2>Try to break it: the Load bench</h2>
+  <p>Each button damages a copy of the 194-byte file in one specific way. The page then runs a JavaScript port of your <code>Read</code> method on it, in the same order, and shows the exception message your code builds (with path <code>readings.bin</code>). Changed bytes are red in the dump. The "forger" cases also recompute the SHA-256 after the change, the way someone editing the file on purpose could.</p>
+  <div class="sims" id="sims"></div>
+  <p class="simnote" id="simnote"></p>
+  <div class="simgrid">
+    <div><div class="mini" id="mini"></div></div>
+    <div><ul class="steps" id="steps"></ul><div id="verdict"></div></div>
+  </div>
+
+  <h2>Things this page does not claim</h2>
+  <ul class="caveats note" style="font-size:13.5px">
+    <li><b>ArchiveException.cs wasn't in what you sent.</b> <code>Read</code> throws its ArchiveExceptions inside <code>Load</code>'s <code>try</code>. If ArchiveException derives from <code>IOException</code>, Load's <code>IsFileFailure</code> filter would catch them and wrap them a second time as "The archive 'readings.bin' cannot be read: …". The messages here are the ones <code>Read</code> builds. Send me the file and I'll tell you which one you get.</li>
+    <li><b>Reading.cs wasn't either.</b> Its constructor "checks every value again" (your comment). The bench stops at that call and marks it "not simulated".</li>
+    <li><b>Exception texts from .NET itself</b> (DecoderFallbackException, EndOfStreamException, FormatException from BinaryReader) aren't documented word for word on Microsoft Learn, so the bench shows a placeholder ‹…› instead of inventing wording.</li>
+    <li><b>An EndOfStreamException is an IOException.</b> Inside <code>ReadBody</code> it's caught and becomes "corrupted". From <code>ReadExactly</code> or <code>HashBody</code>, outside that try, it would reach Load's filter and become "cannot be read". With the length checks before them, that should only happen if the file changes while it's being read.</li>
+  </ul>
+
+  <h2>All the terms, A to Z</h2>
+  <div class="terms" id="allTerms"></div>
+  <p class="note" style="margin-top:14px">Sources (Microsoft Learn): BinaryWriter.Write(String), Write(Int64), Write(ReadOnlySpan&lt;Byte&gt;), Write7BitEncodedInt · BinaryReader.ReadString, Read7BitEncodedInt · CryptoStream.FlushFinalBlock · HashAlgorithm.TransformBlock · IncrementalHash · SHA256.HashSizeInBytes · UTF8Encoding(Boolean, Boolean) · DecoderFallbackException · EndOfStreamException · Stream.ReadAtLeast · File.Move(String, String, Boolean) · FileMode, FileShare · DateTimeOffset.UtcTicks · Format-Hex (PowerShell 7). Code: the ReadingArchive.cs you attached.</p>
+</main>
+<div id="tip"></div>
+
+<script>
+const DATA = {"bytes": [87, 80, 65, 82, 1, 0, 0, 0, 146, 0, 0, 0, 0, 0, 0, 0, 2, 6, 65, 83, 84, 45, 48, 49, 6, 75, 82, 71, 45, 48, 50, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 48, 200, 212, 203, 81, 223, 8, 0, 0, 0, 0, 0, 128, 50, 192, 0, 0, 0, 0, 0, 128, 84, 64, 102, 102, 102, 102, 102, 234, 143, 64, 205, 204, 204, 204, 204, 204, 16, 64, 1, 0, 48, 200, 212, 203, 81, 223, 8, 0, 0, 0, 0, 0, 0, 44, 192, 0, 0, 0, 0, 0, 96, 83, 64, 51, 51, 51, 51, 51, 215, 143, 64, 51, 51, 51, 51, 51, 51, 27, 64, 0, 0, 152, 140, 54, 212, 81, 223, 8, 0, 0, 0, 0, 0, 64, 51, 192, 0, 0, 0, 0, 0, 0, 85, 64, 102, 102, 102, 102, 102, 238, 143, 64, 51, 51, 51, 51, 51, 51, 15, 64, 141, 191, 241, 187, 177, 197, 244, 121, 215, 113, 233, 121, 195, 163, 182, 171, 38, 7, 177, 174, 236, 42, 68, 228, 54, 108, 219, 205, 123, 208, 33, 155], "fields": [{"s": 0, "n": 4, "k": "magic", "l": "Magic", "d": "ASCII \u201cWPAR\u201d"}, {"s": 4, "n": 4, "k": "version", "l": "FormatVersion (int32)", "d": "1"}, {"s": 8, "n": 8, "k": "bodylen", "l": "Body length (int64)", "d": "146"}, {"s": 16, "n": 1, "k": "scount", "l": "Station count (7-bit)", "d": "2"}, {"s": 17, "n": 1, "k": "slen", "l": "Station 0 id length (7-bit)", "d": "6 bytes"}, {"s": 18, "n": 6, "k": "sid", "l": "Station 0 id (UTF-8)", "d": "\u201cAST-01\u201d"}, {"s": 24, "n": 1, "k": "slen", "l": "Station 1 id length (7-bit)", "d": "6 bytes"}, {"s": 25, "n": 6, "k": "sid", "l": "Station 1 id (UTF-8)", "d": "\u201cKRG-02\u201d"}, {"s": 31, "n": 8, "k": "rcount", "l": "Reading count (int64)", "d": "3"}, {"s": 39, "n": 1, "k": "ridx", "l": "Reading 0: station index (7-bit)", "d": "0 \u2192 AST-01"}, {"s": 40, "n": 8, "k": "ticks", "l": "Reading 0: UtcTicks (int64)", "d": "639,319,608,000,000,000 ticks = 2026-12-04 06:00:00 UTC"}, {"s": 48, "n": 8, "k": "dbl", "l": "Reading 0: TemperatureC (double)", "d": "-18.5 \u00b0C"}, {"s": 56, "n": 8, "k": "dbl", "l": "Reading 0: HumidityPct (double)", "d": "82.0 %"}, {"s": 64, "n": 8, "k": "dbl", "l": "Reading 0: PressureHPa (double)", "d": "1021.3 hPa"}, {"s": 72, "n": 8, "k": "dbl", "l": "Reading 0: WindSpeedMs (double)", "d": "4.2 m/s"}, {"s": 80, "n": 1, "k": "ridx", "l": "Reading 1: station index (7-bit)", "d": "1 \u2192 KRG-02"}, {"s": 81, "n": 8, "k": "ticks", "l": "Reading 1: UtcTicks (int64)", "d": "639,319,608,000,000,000 ticks = 2026-12-04 06:00:00 UTC"}, {"s": 89, "n": 8, "k": "dbl", "l": "Reading 1: TemperatureC (double)", "d": "-14.0 \u00b0C"}, {"s": 97, "n": 8, "k": "dbl", "l": "Reading 1: HumidityPct (double)", "d": "77.5 %"}, {"s": 105, "n": 8, "k": "dbl", "l": "Reading 1: PressureHPa (double)", "d": "1018.9 hPa"}, {"s": 113, "n": 8, "k": "dbl", "l": "Reading 1: WindSpeedMs (double)", "d": "6.8 m/s"}, {"s": 121, "n": 1, "k": "ridx", "l": "Reading 2: station index (7-bit)", "d": "0 \u2192 AST-01"}, {"s": 122, "n": 8, "k": "ticks", "l": "Reading 2: UtcTicks (int64)", "d": "639,319,644,000,000,000 ticks = 2026-12-04 07:00:00 UTC"}, {"s": 130, "n": 8, "k": "dbl", "l": "Reading 2: TemperatureC (double)", "d": "-19.25 \u00b0C"}, {"s": 138, "n": 8, "k": "dbl", "l": "Reading 2: HumidityPct (double)", "d": "84.0 %"}, {"s": 146, "n": 8, "k": "dbl", "l": "Reading 2: PressureHPa (double)", "d": "1021.8 hPa"}, {"s": 154, "n": 8, "k": "dbl", "l": "Reading 2: WindSpeedMs (double)", "d": "3.9 m/s"}, {"s": 162, "n": 32, "k": "hash", "l": "SHA-256 of the body (32 bytes)", "d": "8dbff1bbb1c5f479d771e979c3a3b6ab2607b1aeec2a44e4366cdbcd7bd0219b"}], "bodyLen": 146, "bodyStart": 16, "ids": ["AST-01", "KRG-02"], "readings": [{"id": "AST-01", "ts": "2026-12-04T06:00:00+00:00", "t": -18.5, "h": 82.0, "p": 1021.3, "w": 4.2, "ticks": 639319608000000000}, {"id": "KRG-02", "ts": "2026-12-04T06:00:00+00:00", "t": -14.0, "h": 77.5, "p": 1018.9, "w": 6.8, "ticks": 639319608000000000}, {"id": "AST-01", "ts": "2026-12-04T07:00:00+00:00", "t": -19.25, "h": 84.0, "p": 1021.8, "w": 3.9, "ticks": 639319644000000000}]};
+const B = Uint8Array.from(DATA.bytes);
+const hex2 = b => b.toString(16).toUpperCase().padStart(2, '0');
+const hexs = (arr) => [...arr].map(hex2).join(' ');
+const KINDS = { magic: 'Magic "WPAR"', version: 'Format version', bodylen: 'Body length', scount: 'Station count', slen: 'String length prefix', sid: 'Station id bytes', rcount: 'Reading count', ridx: 'Station index', ticks: 'UtcTicks', dbl0: 'TemperatureC', dbl1: 'HumidityPct', dbl2: 'PressureHPa', dbl3: 'WindSpeedMs', hash: 'SHA-256 trailer' };
+const MEAS = ['TemperatureC', 'HumidityPct', 'PressureHPa', 'WindSpeedMs'];
+DATA.fields.forEach(f => { f.kc = f.k === 'dbl' ? 'dbl' + MEAS.findIndex(n => f.l.includes(n)) : f.k; });
+const FIELD_AT = []; DATA.fields.forEach(f => { for (let i = f.s; i < f.s + f.n; i++) FIELD_AT[i] = f; });
+
+/* ===================== sprites ===================== */
+const BODY = ["..cccccccc..", ".cccccccccc.", ".sccccccccs.", ".s.cccccc.s.", "...pppppp...", "...pp..pp...", "...pp..pp...", "..kkk..kkk..", "............"];
+const CAP = ["............", "...hhhhh....", "...hhhhhhh..", "...ssssss...", "...sesses...", "...ssssss...", "....smms...."];
+const base = (head, body, pal) => ({ rows: [...head, ...body], pal: Object.assign({ e: '#1f1f1f', m: '#9a3412', p: '#1f2937', k: '#1c1917' }, pal) });
+const SPR = {
+  MAIN: base(["............", "..hhhhhhh...", ".hhhhhhhhh..", "...ssssss...", "...sesses...", "...ssssss...", "....smms...."], BODY, { h: '#7f1d1d', s: '#e8b48a', c: '#334155' }),
+  ARCH: base(["............", "...hhhhhh...", "..hhhhhhhh..", "..hssssssh..", "..sggsggs...", "...ssssss...", "....smms...."],
+    ["..ccwccwcc..", ".cccwccwccc.", ".sccccccccs.", ".s.cccccc.s.", "...pppppp...", "...pp..pp...", "...pp..pp...", "..kkk..kkk..", "............"],
+    { h: '#9ca3af', s: '#f0c39a', g: '#111827', c: '#92400e', w: '#fef3c7' }),
+  FS: base(["............", "...vvvvvvv..", "..vvvvvvvvv.", "...ssssss...", "...sesses...", "...ssssss...", "....smms...."], BODY, { v: '#15803d', s: '#c68e63', c: '#e5e7eb' }),
+  BW: base(["..........q.", "...hhhhh.q..", "...hhhhhhq..", "...ssssss...", "...sesses...", "...ssssss...", "....smms...."],
+    ["..cccccccc..", ".cccccccccc.", ".sccccccccsq", ".s.cccccc.s.", "...pppppp...", "...pp..pp...", "...pp..pp...", "..kkk..kkk..", "............"],
+    { h: '#5b21b6', q: '#f5f5f4', s: '#f2c79b', c: '#8b5cf6' }),
+  SHA: base(["............", ".hhhhhhhhhh.", "....hhhh....", "...ssssss...", "...sesses...", "...ssssss...", "....smms...."],
+    ["..cccccccc..", ".ccccwwcccc.", ".sccwwwwccs.", ".s.ccwwcc.s.", "...cccccc...", "...cccccc...", "...pp..pp...", "..kkk..kkk..", "............"],
+    { h: '#111827', s: '#e8b48a', c: '#1f2937', w: '#d6b25e' }),
+  BR: base(CAP, ["..cccccccc..", ".cccccccccc.", ".sbbbbbbbbs.", ".s.bbbbbb.s.", "...pppppp...", "...pp..pp...", "...pp..pp...", "..kkk..kkk..", "............"],
+    { h: '#0e7490', s: '#f0c39a', c: '#06b6d4', b: '#f5f5f4' }),
+  OS: base(["............", "...hhhhhh...", "..hhhhhhhh..", ".hhhhhhhhhh.", "...sesses...", "...ssssss...", "....smms...."], BODY, { h: '#eab308', s: '#c68e63', c: '#64748b' })
+};
+function svg(sp) {
+  const W = sp.rows[0].length, H = sp.rows.length; let r = '';
+  sp.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.' && sp.pal[ch]) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${sp.pal[ch]}"/>`; }));
+  return `<svg viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${r}</svg>`;
+}
+
+/* ===================== cast ===================== */
+const CAST = {
+  MAIN: { name: 'Caller', real: 'your code: calls Save, later Load', c: '#cbd5e1' },
+  ARCH: { name: 'Archivist', real: 'ReadingArchive: the static class itself', c: '#fbbf24' },
+  FS: { name: 'File Clerk', real: 'the FileStream: holds the Position cursor', c: '#4ade80' },
+  BW: { name: 'Scribe', real: 'BinaryWriter: turns values into bytes', c: '#c4b5fd' },
+  SHA: { name: 'Notary', real: 'SHA-256: via CryptoStream when saving, IncrementalHash when loading', c: '#f9a8d4' },
+  BR: { name: 'Reader', real: 'BinaryReader: turns bytes back into values', c: '#67e8f9' },
+  OS: { name: 'File System', real: 'the operating system: creates, opens, renames files', c: '#fde047' }
+};
+const BACK = ['FS', 'OS'];
+const HOME = { MAIN: 10, ARCH: 22, FS: 36, BW: 49, BR: 49, SHA: 63, OS: 85 };
+const FUNNEL = 56, DESK = 36, DOOR = 85;
+
+/* ===================== glossary ===================== */
+const G = {
+  guard: ['Guard clause', 'A check at the very start of a method that throws if an argument is unusable. <code>ArgumentException.ThrowIfNullOrWhiteSpace</code> and <code>ArgumentNullException.ThrowIfNull</code> are built-in helpers for it.', 'The Archivist refusing a blank order form.'],
+  tolist: ['ToList()', 'A LINQ method that runs through a sequence once and copies every element into a new List&lt;T&gt;. A lazy query is executed at that moment.', 'Photocopying the order before working on it.'],
+  nullforgive: ['Null-forgiving operator (!)', 'A postfix <code>!</code> tells the compiler\'s nullable analysis "this is fine". It has no effect at run time.', 'A note to the inspector, not to the workers.'],
+  tmpfile: ['Write-then-rename', 'Writing new content under a temporary name and only renaming it over the real file once it is complete, so the real file is never half-written.', 'Drafting on a separate sheet, then swapping it in.'],
+  filemode: ['FileMode', 'Says what to do about existence: <code>Create</code> makes a new file or overwrites an existing one; <code>Open</code> requires the file to exist (FileNotFoundException otherwise).', ''],
+  fileshare: ['FileShare', 'What others may do with the file while you have it open. <code>None</code>: nobody else, in this process or another, can open it. <code>Read</code>: others may open it for reading only.', 'A sign on the door: "Do not disturb" vs. "Readers welcome".'],
+  position: ['Stream position', 'The FileStream\'s cursor: the offset, in bytes from the start, where the next read or write happens. Each read or write moves it forward; you can also set it.', 'The yellow cursor on the board.'],
+  ordinal: ['Ordinal comparison', 'Compares strings by the numeric value of each character, with no culture or case rules. "AST-01" and "ast-01" are different.', ''],
+  tryadd: ['Dictionary.TryAdd', 'Adds a key and value if the key isn\'t there yet and returns true; if the key exists it changes nothing and returns false.', ''],
+  binwriter: ['BinaryWriter', 'Writes primitive values (int, long, double, string…) to a stream as bytes, in a fixed binary form.', 'The Scribe.'],
+  binreader: ['BinaryReader', 'Reads primitive values back from a stream, expecting the exact form BinaryWriter writes.', 'The Reader.'],
+  leaveopen: ['leaveOpen', 'A constructor flag on BinaryWriter, BinaryReader and CryptoStream: when true, disposing the wrapper does not close the stream underneath.', 'Leaving the file on the desk when you go home.'],
+  magic: ['Magic number', 'A fixed byte sequence at the very start of a file that says what format it is. Here the four ASCII letters WPAR: 57 50 41 52.', 'The stamp on the cover.'],
+  u8: ['u8 string literal', '<code>"WPAR"u8</code> is the UTF-8 bytes of the text, as a <code>ReadOnlySpan&lt;byte&gt;</code>. For plain ASCII letters UTF-8 bytes equal ASCII codes.', ''],
+  le: ['Little-endian', 'Multi-byte numbers stored lowest byte first. The int 1 is <code>01 00 00 00</code>; 146 as a long is <code>92 00 00 00 00 00 00 00</code>. BinaryWriter and BinaryReader always use little-endian.', 'Reading the number from its tail.'],
+  placeholder: ['Placeholder', 'Bytes written early only to reserve room for a value that isn\'t known yet.', 'The dashed boxes at offsets 8–15.'],
+  hash: ['SHA-256', 'A hash function: any amount of input gives a 32-byte fingerprint. The same input always gives the same fingerprint, and changing one bit gives a completely different one.', 'The Notary\'s seal.'],
+  cryptostream: ['CryptoStream', 'A stream that pushes every byte through a cryptographic transform on its way to another stream. With a hash algorithm as the transform, the bytes go out unchanged and the hash is updated.', 'The funnel in front of the desk.'],
+  transform: ['TransformBlock (hash)', 'For a HashAlgorithm, computes the hash of the input block and copies the input to the output buffer. That copy is why the bytes reach the file unchanged.', ''],
+  seven: ['7-bit encoded int', 'A compact form for non-negative numbers: 7 bits per byte, lowest bits first; the top bit of each byte means "another byte follows". 0–127 take one byte; 300 takes two (AC 02).', ''],
+  lenprefix: ['Length prefix', 'BinaryWriter.Write(string) writes the number of bytes the string takes in the writer\'s encoding (7-bit encoded), then those bytes. The reader knows how much to read.', ''],
+  utf8: ['UTF-8', 'A text encoding: ASCII characters take 1 byte, others 2–4. The Kazakh letter Қ (U+049A) is D2 9A.', ''],
+  strict: ['Strict UTF-8', '<code>new UTF8Encoding(false, true)</code>: the first false means no byte-order mark; the true means invalid input throws an ArgumentException (EncoderFallbackException when writing, DecoderFallbackException when reading). Without it, invalid input is replaced by a replacement character instead.', ''],
+  ticks: ['Ticks', 'A count of 100-nanosecond intervals since midnight, 1 January 0001. <code>UtcTicks</code> is that count for the moment expressed in UTC.', ''],
+  ieee: ['IEEE 754 double', 'The 8-byte binary format of <code>double</code>: 1 sign bit, 11 exponent bits, 52 fraction bits. Most decimal fractions like 1021.3 can\'t be stored exactly, which shows as repeating bytes.', ''],
+  ffb: ['FlushFinalBlock', 'Tells a CryptoStream that no more data is coming, so it processes the last block. For a hash, the fingerprint is finished and available in <code>Hash</code> afterwards. Call it only when writing is complete.', 'The Notary pressing the seal.'],
+  backpatch: ['Back-patching', 'Going back to an earlier offset in a file to overwrite a placeholder once the real value is known.', ''],
+  move: ['File.Move(…, overwrite: true)', 'Renames or moves a file; with overwrite true, an existing destination is replaced. Across volumes it copies then deletes. The docs make no promise that it is atomic.', 'The door sign changing.'],
+  filter: ['Exception filter (when)', '<code>catch (Exception e) when (cond)</code> catches only if cond is true. If it is false, the exception keeps flying as if this catch weren\'t there.', ''],
+  filefail: ['IsFileFailure', 'Your helper: true for IOException, UnauthorizedAccessException, NotSupportedException. Only these are treated as "the file\'s fault"; anything else is a bug and propagates.', ''],
+  archiveex: ['ArchiveException', 'Your own exception type for "this archive can\'t be saved or loaded". Its source wasn\'t provided, so its base class is unknown here.', ''],
+  readatleast: ['Stream.ReadAtLeast', 'Reads until at least the requested number of bytes are in the buffer. With <code>throwOnEndOfStream: false</code>, at end of stream it returns fewer instead of throwing.', ''],
+  readexactly: ['Stream.ReadExactly', 'Reads exactly as many bytes as the buffer holds, or throws EndOfStreamException.', ''],
+  incremental: ['IncrementalHash', 'Computes a hash from data given in pieces: <code>AppendData</code> for each piece, <code>GetHashAndReset</code> for the result.', 'The Notary checking the seal.'],
+  checksum: ['Checksum vs signature', 'A plain hash detects accidental damage. It does not prove who wrote the file: anyone who changes the data can recompute it. That needs a key: a keyed hash (HMAC) or a digital signature.', ''],
+  minreading: ['MinReadingSize', 'Your constant 1 + 8 + 4×8 = 41: the smallest a reading can be on disk. Used to reject a count that couldn\'t possibly fit in the bytes left.', ''],
+  arraymax: ['Array.MaxLength', 'The largest number of elements an array may have in .NET. A List&lt;T&gt; keeps its items in an array, so its capacity can\'t exceed it.', ''],
+  surrogate: ['Lone surrogate', 'Characters above U+FFFF (most emoji) are stored in a C# string as two chars: a high surrogate (D800–DBFF) then a low one (DC00–DFFF). One of them without its partner is a lone surrogate: a legal string, but not valid Unicode text, so it cannot be encoded to UTF-8.', 'Half of a torn ticket.'],
+  encoderfb: ['EncoderFallbackException', 'Thrown when a strict encoder meets characters it cannot turn into bytes, such as a lone surrogate. It derives from ArgumentException.', ''],
+  decoderfb: ['DecoderFallbackException', 'Thrown when a strict decoder meets bytes that aren\'t valid in its encoding. It derives from ArgumentException.', ''],
+  eos: ['EndOfStreamException', 'Thrown when a read needs more bytes than the stream has left. It derives from IOException.', ''],
+  allornothing: ['All or nothing', 'A method either returns the complete result or throws; the caller never sees a partially filled list.', '']
+};
+
+/* ===================== the play ===================== */
+const T = (k, l) => `[[${k}|${l}]]`;
+const X = s => `<span class="hx">${s}</span>`;
+const SAVE_BG = { MAIN: '', ARCH: '', FS: 'ghost', BW: 'ghost', SHA: 'ghost', BR: 'ghost', OS: 'ghost' };
+const SCENES = [
+ { act: 'I', title: 'The order', dir: 'Act I · Save. The Caller hands over three readings.',
+   look: SAVE_BG, mode: 'save', n: 0, cur: null, hl: null, patched: false, hashN: null, funnel: false, nb0: {}, fs: { name: '—', access: '—', share: '—' }, disk: ['readings.bin (old copy, maybe)'],
+   lines: [
+    ['MAIN', `ReadingArchive.Save("readings.bin", readings), please. Three readings: two from AST-01, one from KRG-02.`, { nb: { path: '"readings.bin"' } }],
+    ['ARCH', `First my ${T('guard', 'guard clauses')}. <code>ThrowIfNullOrWhiteSpace(path)</code>: a null path gives ArgumentNullException, "" or "&nbsp;&nbsp;" gives ArgumentException. Then <code>ThrowIfNull(readings)</code>.`],
+    ['ARCH', `<code>readings.${T('tolist', 'ToList()')}</code>: I walk your sequence exactly once and keep my own copy. If it was a lazy LINQ query, it runs now, once.`, { nb: { 'list.Count': '3 readings', 'list[0]': 'AST-01 06:00', 'list[1]': 'KRG-02 06:00', 'list[2]': 'AST-01 07:00' } }],
+    ['ARCH', `<code>list.Contains(null!)</code>: a null reading means ArgumentException. The <code>!</code> is the ${T('nullforgive', 'null-forgiving operator')}: it only quiets the compiler's nullable warning.`],
+    ['ARCH', `All of this happens before my <code>try</code>. These aren't ArchiveExceptions: they say you called me wrongly, not that the file is bad.`]],
+   bts: `ArgumentException.ThrowIfNullOrWhiteSpace(path);
+ArgumentNullException.ThrowIfNull(readings);
+var list = readings.ToList();
+if (list.Contains(null!)) throw new ArgumentException("The readings contain null.", nameof(readings));` },
+ { act: 'I', title: 'A file under another name', dir: 'The Archivist calls for a File Clerk.',
+   lines: [
+    ['ARCH', `<code>temporaryPath = path + ".tmp"</code>. I never write straight into readings.bin: ${T('tmpfile', 'write, then rename')}.`, { nb: { temporaryPath: '"readings.bin.tmp"' } }],
+    ['ARCH', `If the program dies halfway, only the .tmp is half-written. Your previous readings.bin stays as it was.`],
+    ['FS', `<code>new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None)</code>. ${T('filemode', 'FileMode.Create')}: make the file, or empty it if a stale one exists.`,
+      { look: { FS: '' }, fs: { name: 'readings.bin.tmp', access: 'Write', share: 'None' }, cur: 0 }],
+    ['OS', `Created readings.bin.tmp, 0 bytes. ${T('fileshare', 'FileShare.None')}: until this stream is closed, nobody else can open it, not even your own process.`,
+      { look: { OS: '' }, disk: ['readings.bin (old copy, maybe)', '~readings.bin.tmp'] }],
+    ['FS', `I hold the cursor: ${T('position', 'Position')} = 0. Every write lands at Position and moves it forward.`]],
+   bts: `var temporaryPath = path + ".tmp";
+try {
+    using (var file = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+    {
+        Write(file, list);
+    }
+    ...` },
+ { act: 'I', title: 'Roll call', dir: 'Write() begins. Before any byte, the Archivist numbers the stations.',
+   lines: [
+    ['ARCH', `Station ids repeat. Writing "AST-01" inside every reading wastes bytes, so each id is written once, and readings point to it by number.`],
+    ['ARCH', `<code>new Dictionary&lt;string,int&gt;(StringComparer.Ordinal)</code>. ${T('ordinal', 'Ordinal')}: exact character codes, no culture rules. "ast-01" would be a different station.`],
+    ['ARCH', `Reading 0 is AST-01: <code>${T('tryadd', 'TryAdd')}("AST-01", 0)</code> → true. stationIds = [AST-01].`, { nb: { stationIds: '[AST-01]' } }],
+    ['ARCH', `Reading 1, KRG-02: TryAdd(…, 1) → true. Reading 2, AST-01 again: TryAdd → false, already known, nothing added.`, { nb: { stationIds: '[AST-01, KRG-02]', 'stationIds.Count': '2 stations', 'AST-01→': 0, 'KRG-02→': 1 } }]],
+   bts: `var stationIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
+var stationIds = new List<string>();
+foreach (var reading in readings)
+    if (stationIndexes.TryAdd(reading.StationId, stationIds.Count))
+        stationIds.Add(reading.StationId);` },
+ { act: 'I', title: 'The header', dir: 'The Scribe arrives and writes the first 16 bytes.',
+   lines: [
+    ['BW', `I'm the header ${T('binwriter', 'BinaryWriter')}: <code>new BinaryWriter(file, StrictUtf8, ${T('leaveopen', 'leaveOpen')}: true)</code>. When I'm disposed, the file stays open.`, { look: { BW: '' } }],
+    ['BW', `<code>header.Write(Magic)</code>. Magic is <code>${T('u8', '"WPAR"u8')}</code>, a ReadOnlySpan&lt;byte&gt;. Write(ReadOnlySpan&lt;byte&gt;) writes the raw bytes, no length prefix: ${X('57 50 41 52')}. That's the ${T('magic', 'magic number')}.`, { n: 4, cur: 4, hl: [0, 4] }],
+    ['BW', `<code>header.Write(FormatVersion)</code>: an int is 4 bytes, ${T('le', 'little-endian')}, lowest byte first. 1 → ${X('01 00 00 00')}.`, { n: 8, cur: 8, hl: [4, 8] }],
+    ['BW', `<code>header.Write(0L)</code>: 8 zero bytes. Nobody knows the body length yet; this is a ${T('placeholder', 'placeholder')} we'll come back to.`, { n: 16, cur: 16, hl: [8, 16] }],
+    ['ARCH', `<code>header.Flush()</code>. <code>bodyStart = file.Position</code> = 16. HeaderSize = 4 + sizeof(int) + sizeof(long) = 16.`, { nb: { bodyStart: 16 }, hl: null }]],
+   bts: `using var header = new BinaryWriter(file, StrictUtf8, leaveOpen: true);
+header.Write(Magic);          // 57 50 41 52
+header.Write(FormatVersion);  // 01 00 00 00
+header.Write(0L);             // 00 × 8, the body length, filled in once it is known
+header.Flush();
+var bodyStart = file.Position;  // 16` },
+ { act: 'I', title: 'The Notary joins', dir: 'A funnel is placed in front of the desk.',
+   lines: [
+    ['ARCH', `<code>using var sha256 = SHA256.Create();</code>`, { look: { SHA: '' } }],
+    ['SHA', `I'm ${T('hash', 'SHA-256')}. Every byte that passes through me goes into a 32-byte fingerprint. Change one bit of the input and the fingerprint changes completely.`, { hashN: 0 }],
+    ['SHA', `<code>new ${T('cryptostream', 'CryptoStream')}(file, sha256, CryptoStreamMode.Write, leaveOpen: true)</code>. I stand between the writer and the file. My ${T('transform', 'TransformBlock')} copies input to output unchanged. Nothing gets encrypted.`, { funnel: true }],
+    ['BW', `And I get a second job: <code>new BinaryWriter(hashing, StrictUtf8, leaveOpen: true)</code>. As the body writer, I write into the Notary, not straight into the file.`],
+    ['ARCH', `So the chain is: body writer → CryptoStream → FileStream. The header went around the Notary: <b>the header is not part of the fingerprint.</b> Remember that for Act II.`]],
+   bts: `using var sha256 = SHA256.Create();
+// Everything written to the body passes through the hash on its way to the file.
+using (var hashing = new CryptoStream(file, sha256, CryptoStreamMode.Write, leaveOpen: true))
+{
+    using (var body = new BinaryWriter(hashing, StrictUtf8, leaveOpen: true))
+    { ...` },
+ { act: 'I', title: 'The station table', dir: 'The Scribe writes through the funnel.',
+   lines: [
+    ['BW', `<code>body.${T('seven', 'Write7BitEncodedInt')}(2)</code>: a small number in one byte: ${X('02')}.`, { n: 17, cur: 17, hl: [16, 17], hashN: 1 }],
+    ['BW', `<code>body.Write("AST-01")</code>. Strings get a ${T('lenprefix', 'length prefix')}: the number of bytes in ${T('utf8', 'UTF-8')}, then the bytes: ${X('06 41 53 54 2D 30 31')}.`, { n: 24, cur: 24, hl: [17, 24], hashN: 8 }],
+    ['BW', `<code>body.Write("KRG-02")</code>: ${X('06 4B 52 47 2D 30 32')}.`, { n: 31, cur: 31, hl: [24, 31], hashN: 15 }],
+    ['BW', `Bytes, not characters: "Қ" is one char but two UTF-8 bytes, ${X('D2 9A')}, so "ҚRG-02" would get prefix 07.`],
+    ['ARCH', `And ${T('strict', 'strict UTF-8')}: a ${T('surrogate', 'lone surrogate')}, half of a two-char character such as <code>"😀".Substring(0, 1)</code>, is a legal C# string but has no UTF-8 form. A non-strict encoder would quietly put a replacement character (normally �, U+FFFD) in its place. Ours throws ${T('encoderfb', 'EncoderFallbackException')} instead.`],
+    ['ARCH', `That exception is an ArgumentException, not a file failure, so Save's <code>when (IsFileFailure(e))</code> is false. TryDelete never runs and the caller gets the raw exception, not an ArchiveException. <code>using</code> still closes the file, but a half-written readings.bin.tmp stays on disk. readings.bin is untouched, because File.Move never ran. All this only happens if the Reading constructor lets such an id through, and I don't have Reading.cs.`]],
+   bts: `body.Write7BitEncodedInt(stationIds.Count);   // 02
+foreach (var id in stationIds)
+    body.Write(id);                            // 06 41 53 54 2D 30 31 · 06 4B 52 47 2D 30 32` },
+ { act: 'I', title: 'How many readings', dir: 'One long number.',
+   lines: [
+    ['BW', `<code>body.Write((long)readings.Count)</code>: an int64, 8 bytes: ${X('03 00 00 00 00 00 00 00')}.`, { n: 39, cur: 39, hl: [31, 39], hashN: 23 }],
+    ['SHA', `23 bytes through me. I keep a running state; no fingerprint exists yet.`]],
+   bts: `body.Write((long)readings.Count);   // 03 00 00 00 00 00 00 00` },
+ { act: 'I', title: 'Reading 0, byte by byte', dir: 'AST-01, 4 December 2026, 06:00 UTC.',
+   lines: [
+    ['BW', `<code>Write7BitEncodedInt(stationIndexes["AST-01"])</code>: station 0, one byte: ${X('00')}.`, { n: 40, cur: 40, hl: [39, 40], hashN: 24 }],
+    ['BW', `<code>Write(reading.Timestamp.UtcTicks)</code>: 639,319,608,000,000,000 ${T('ticks', 'ticks')} as int64, lowest byte first: ${X('00 30 C8 D4 CB 51 DF 08')}.`, { n: 48, cur: 48, hl: [40, 48], hashN: 32 }],
+    ['BW', `<code>Write(reading.TemperatureC)</code>: −18.5 as an ${T('ieee', 'IEEE 754 double')}. −18.5 = −1.15625 × 2⁴: sign 1, exponent 4 + 1023, fraction .15625. As a number that's C0 32 80 00 00 00 00 00; on disk, reversed: ${X('00 00 00 00 00 80 32 C0')}.`, { n: 56, cur: 56, hl: [48, 56], hashN: 40 }],
+    ['BW', `HumidityPct 82 → ${X('00 00 00 00 00 80 54 40')}. PressureHPa 1021.3 → ${X('66 66 66 66 66 EA 8F 40')}: the repeating 66 is 1021.3 having no exact binary form, like 1/3 = 0.333… in decimal. WindSpeedMs 4.2 → ${X('CD CC CC CC CC CC 10 40')}.`, { n: 80, cur: 80, hl: [56, 80], hashN: 64 }],
+    ['ARCH', `One reading = 1 + 8 + 4 × 8 = 41 bytes. That's my ${T('minreading', 'MinReadingSize')}; the Reader will need it.`, { hl: [39, 80] }]],
+   bts: `body.Write7BitEncodedInt(stationIndexes[reading.StationId]);  // 00
+body.Write(reading.Timestamp.UtcTicks);   // 00 30 C8 D4 CB 51 DF 08
+body.Write(reading.TemperatureC);         // 00 00 00 00 00 80 32 C0   (-18.5)
+body.Write(reading.HumidityPct);          // 00 00 00 00 00 80 54 40   (82)
+body.Write(reading.PressureHPa);          // 66 66 66 66 66 EA 8F 40   (1021.3)
+body.Write(reading.WindSpeedMs);          // CD CC CC CC CC CC 10 40   (4.2)` },
+ { act: 'I', title: 'Readings 1 and 2', dir: 'The same 41-byte shape, twice more.',
+   lines: [
+    ['BW', `Reading 1: index ${X('01')} (KRG-02), same ticks, −14, 77.5, 1018.9, 6.8.`, { n: 121, cur: 121, hl: [80, 121], hashN: 105 }],
+    ['BW', `Reading 2: index ${X('00')} again, AST-01 isn't spelled out a second time. Ticks for 07:00 UTC, then −19.25, 84, 1021.8, 3.9.`, { n: 162, cur: 162, hl: [121, 162], hashN: 146 }],
+    ['ARCH', `Body complete: 1 + 7 + 7 + 8 + 3 × 41 = 146 bytes.`, { hl: [16, 162] }]],
+   bts: `foreach (var reading in readings) { ... }   // 3 × 41 bytes` },
+ { act: 'I', title: 'The seal', dir: 'The body writer is disposed; the Notary finishes.',
+   lines: [
+    ['BW', `My body job is over. I'm disposed; leaveOpen keeps the Notary's stream open.`, { hl: null }],
+    ['SHA', `<code>hashing.${T('ffb', 'FlushFinalBlock')}()</code>: no more input, I finish. <code>sha256.Hash</code> now holds 32 bytes: 8D BF F1 BB … 21 9B.`, { icon: { SHA: '✔ sealed' } }],
+    ['ARCH', `<code>bodyLength = file.Position − bodyStart</code> = 162 − 16 = 146.`, { nb: { bodyLength: 146 } }],
+    ['FS', `<code>file.Write(sha256.Hash!)</code>: straight to me, past the funnel. Through the funnel it would be fed into the fingerprint it is. <code>Hash</code> is typed <code>byte[]?</code>, hence the <code>!</code>.`, { n: 194, cur: 194, hl: [162, 194] }],
+    ['SHA', `The CryptoStream is disposed. The file stays open (leaveOpen).`, { funnel: false, look: { SHA: 'dim' } }]],
+   bts: `        }                            // body writer disposed
+    hashing.FlushFinalBlock();
+}                                    // CryptoStream disposed
+var bodyLength = file.Position - bodyStart;   // 162 - 16 = 146
+file.Write(sha256.Hash!);                     // set by FlushFinalBlock` },
+ { act: 'I', title: 'Back-patching', dir: 'The Clerk rewinds the cursor to offset 8.',
+   lines: [
+    ['FS', `<code>file.Position = BodyLengthOffset</code>, which is 4 + sizeof(int) = 8. Back to the placeholder.`, { cur: 8, hl: [8, 16] }],
+    ['BW', `The header writer is still alive. <code>header.Write(bodyLength)</code>: 146 = 0x92, little-endian: ${X('92 00 00 00 00 00 00 00')}. <code>header.Flush()</code>.`, { patched: true, cur: 16 }],
+    ['ARCH', `That's ${T('backpatch', 'back-patching')}. The file: 16 header + 146 body + 32 hash = 194 bytes.`, { hl: null }],
+    ['ARCH', `Write() returns. <code>using var header</code> is disposed on the way out; the file stays open.`]],
+   bts: `file.Position = BodyLengthOffset;   // 8
+header.Write(bodyLength);           // 92 00 00 00 00 00 00 00
+header.Flush();` },
+ { act: 'I', title: 'The rename', dir: 'The Clerk closes the file. The File System changes the door sign.',
+   lines: [
+    ['FS', `The <code>using</code> block ends: buffered bytes go to the OS and the stream closes. FileShare.None ends with me.`, { look: { FS: 'ghost', BW: 'ghost', SHA: 'ghost' }, cur: null }],
+    ['ARCH', `<code>${T('move', 'File.Move')}(temporaryPath, path, overwrite: true)</code>.`],
+    ['OS', `readings.bin.tmp becomes readings.bin; an older readings.bin is replaced. Across volumes I copy and then delete. The docs promise nothing about atomicity either way.`, { disk: ['readings.bin (194 bytes)'] }],
+    ['ARCH', `If anything in the try had failed with IOException, UnauthorizedAccessException or NotSupportedException (my ${T('filefail', 'IsFileFailure')}), I'd call TryDelete(tmp) and throw an ${T('archiveex', 'ArchiveException')}: "The archive 'readings.bin' cannot be written: …", with the original as inner exception.`],
+    ['ARCH', `Any other exception doesn't match the ${T('filter', 'exception filter')}: it flies out unchanged, and readings.bin.tmp is left on disk.`]],
+   bts: `    File.Move(temporaryPath, path, overwrite: true);
+}
+catch (Exception e) when (IsFileFailure(e))
+{
+    TryDelete(temporaryPath);   // swallows its own file failures
+    throw new ArchiveException(path, $"The archive '{path}' cannot be written: {e.Message}", e);
+}` },
+
+ { act: 'II', title: 'Opening', dir: 'Act II · Load. Later, the Caller wants the readings back.',
+   look: { MAIN: '', ARCH: '', FS: 'ghost', BW: 'ghost', SHA: 'ghost', BR: 'ghost', OS: '' }, mode: 'load', n: 194, patched: true, cur: null, hl: null, hashN: null, icon: { SHA: '' }, nb0: {}, fs: { name: '—', access: '—', share: '—' }, disk: ['readings.bin (194 bytes)'],
+   lines: [
+    ['MAIN', `ReadingArchive.Load("readings.bin"), please.`, { nb: { path: '"readings.bin"' } }],
+    ['ARCH', `ThrowIfNullOrWhiteSpace(path). Then <code>new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)</code>.`, { look: { FS: '' }, fs: { name: 'readings.bin', access: 'Read', share: 'Read' }, cur: 0 }],
+    ['OS', `FileMode.Open: it must exist. Missing file: FileNotFoundException; missing folder: DirectoryNotFoundException. Load turns both into "The archive 'readings.bin' does not exist."`],
+    ['FS', `FileShare.Read: others may read along, but nobody can open it for writing while I hold it.`]],
+   bts: `using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+return Read(file, path);
+...
+catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+    → "The archive '{path}' does not exist."
+catch (Exception e) when (IsFileFailure(e))
+    → "The archive '{path}' cannot be read: {e.Message}"` },
+ { act: 'II', title: 'Is it ours?', dir: 'Four bytes decide whether this is an archive at all.',
+   lines: [
+    ['ARCH', `<code>file.${T('readatleast', 'ReadAtLeast')}(magic, 4, throwOnEndOfStream: false)</code>: up to 4 bytes; a short file returns fewer instead of throwing.`, { cur: 4, hl: [0, 4], nb: { magicLength: 4 } }],
+    ['ARCH', `${X('57 50 41 52')} = WPAR. Match.`],
+    ['ARCH', `Only the bytes that exist are compared. An empty file: magicLength 0 → "The file 'readings.bin' is not a reading archive." A 2-byte file "WP" matches as far as it goes, and the next check gives it the more precise message: truncated.`],
+    ['ARCH', `<code>file.Length</code> 194 ≥ HeaderSize 16. Otherwise: "The archive 'readings.bin' is truncated: it should be 16 bytes but is N."`, { nb: { 'file.Length': 194 } }]],
+   bts: `var magic = new byte[Magic.Length];
+var magicLength = file.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
+if (magicLength == 0 || !magic.AsSpan(0, magicLength).SequenceEqual(Magic[..magicLength]))
+    throw new ArchiveException(path, $"The file '{path}' is not a reading archive.");
+if (file.Length < HeaderSize) throw Truncated(path, HeaderSize, file.Length);` },
+ { act: 'II', title: 'Which version?', dir: 'The Reader arrives.',
+   lines: [
+    ['BR', `I'm the ${T('binreader', 'BinaryReader')}: <code>new BinaryReader(file, StrictUtf8, leaveOpen: true)</code>. I read wherever the Clerk's Position is, little-endian, the way the Scribe wrote.`, { look: { BR: '' } }],
+    ['BR', `<code>ReadInt32()</code>: ${X('01 00 00 00')} → 1.`, { cur: 8, hl: [4, 8], nb: { version: 1 } }],
+    ['ARCH', `version == FormatVersion. A version-2 file would get "The archive 'readings.bin' has format version 2; only version 1 can be loaded." It's checked early because a later version may lay out everything after it differently.`]],
+   bts: `using var reader = new BinaryReader(file, StrictUtf8, leaveOpen: true);
+var version = reader.ReadInt32();
+if (version != FormatVersion) throw new ArchiveException(path, $"... has format version {version}; only version {FormatVersion} can be loaded.");` },
+ { act: 'II', title: 'Do the lengths add up?', dir: 'The header promised a length. The Archivist checks it against reality.',
+   lines: [
+    ['BR', `<code>ReadInt64()</code>: ${X('92 00 00 00 00 00 00 00')} → 146.`, { cur: 16, hl: [8, 16], nb: { bodyLength: 146 } }],
+    ['ARCH', `Negative, or so large that 16 + it + 32 would overflow a long? "…is corrupted: the body length is impossible". 146 is fine.`],
+    ['ARCH', `expectedLength = 16 + 146 + 32 = 194, and file.Length is 194. Shorter: "is truncated: it should be 194 bytes but is …". Longer: "is corrupted: it has extra bytes after its end".`, { nb: { expectedLength: 194 }, hl: [0, 194] }],
+    ['ARCH', `The header isn't covered by the fingerprint, so these checks are the header's only protection.`, { hl: [0, 16] }]],
+   bts: `var bodyLength = reader.ReadInt64();
+if (bodyLength < 0 || bodyLength > long.MaxValue - HeaderSize - HashSize) throw Corrupted(path, "the body length is impossible");
+var expectedLength = HeaderSize + bodyLength + HashSize;
+if (file.Length < expectedLength) throw Truncated(path, expectedLength, file.Length);
+if (file.Length > expectedLength) throw Corrupted(path, "it has extra bytes after its end");` },
+ { act: 'II', title: 'Check the seal first', dir: 'Nothing gets built until the Notary approves the body.',
+   lines: [
+    ['FS', `<code>file.Position = 16 + 146</code> = 162. <code>${T('readexactly', 'ReadExactly')}(storedHash)</code>: exactly 32 bytes.`, { cur: 194, hl: [162, 194], look: { SHA: '' } }],
+    ['SHA', `<code>file.Position = 16</code>. HashBody: <code>${T('incremental', 'IncrementalHash')}.CreateHash(SHA256)</code>, reading the body in chunks of up to 81,920 bytes (here one chunk of 146).`, { cur: 162, hl: [16, 162], hashN: 146 }],
+    ['SHA', `Computed: 8D BF F1 BB … 21 9B. Stored: 8D BF F1 BB … 21 9B. SequenceEqual → identical.`, { icon: { SHA: '✔ match' }, hl: [16, 194] }],
+    ['ARCH', `Had they differed: "…is corrupted: its checksum does not match", and not one Reading would have been built from damaged bytes.`],
+    ['SHA', `A warning about me: I'm a ${T('checksum', 'checksum, not a signature')}. I catch accidents: a bad disk, a cut-off copy. Someone editing the file on purpose just recomputes me; there's no secret key. Try the "forger" buttons after the play.`]],
+   bts: `file.Position = HeaderSize + bodyLength;
+var storedHash = new byte[HashSize];
+file.ReadExactly(storedHash);
+file.Position = HeaderSize;
+if (!HashBody(file, bodyLength).SequenceEqual(storedHash)) throw Corrupted(path, "its checksum does not match");` },
+ { act: 'II', title: 'Reading the body', dir: 'The Reader rebuilds what the Scribe wrote, distrusting every count.',
+   lines: [
+    ['BR', `<code>file.Position = 16</code>. <code>Read7BitEncodedInt()</code> → 2. Must be 0 ≤ 2 ≤ bodyLength, else FormatException "The number of stations is impossible."`, { cur: 17, hl: [16, 17], icon: { SHA: '' }, look: { SHA: 'dim' }, nb: { stationCount: 2 } }],
+    ['BR', `<code>ReadString()</code> twice: ${X('06')} + 6 bytes → "AST-01", ${X('06')} + 6 bytes → "KRG-02". With strict UTF-8, an invalid byte throws ${T('decoderfb', 'DecoderFallbackException')}, which is an ArgumentException.`, { cur: 31, hl: [17, 31], nb: { stationIds: '[AST-01, KRG-02]' } }],
+    ['BR', `<code>ReadInt64()</code> → 3. Then bytes left = 16 + 146 − Position 39 = 123 (measured after reading the count); 123 / 41 = 3 (integer division). 3 ≤ 3 and ≤ ${T('arraymax', 'Array.MaxLength')}: OK. A forged 4 would get "The number of readings does not fit in the file."`, { cur: 39, hl: [31, 39], nb: { count: 3, bytesLeft: 123 } }],
+    ['ARCH', `Why bother? <code>new List&lt;Reading&gt;((int)count)</code> allocates room up front. Without the check, a forged count could ask for a gigantic allocation.`],
+    ['BR', `Reading 0: index 0 (&lt; 2, OK), <code>new DateTimeOffset(ticks, TimeSpan.Zero)</code>, then four <code>ReadDouble()</code>.`, { cur: 80, hl: [39, 80], nb: { 'readings built': '1 of 3' } }],
+    ['ARCH', `<code>new Reading(…)</code>: your comment says the constructor checks every value again. I don't have Reading.cs, so what it checks isn't shown.`],
+    ['BR', `Readings 1 and 2 the same way. Position = 162.`, { cur: 162, hl: [80, 162], nb: { 'readings built': '3 of 3' } }],
+    ['ARCH', `An ${T('eos', 'EndOfStreamException')}, FormatException or ArgumentException anywhere in there → "…is corrupted: " + its message. The checksum matched, so only a faulty writer, or a forger, gets here with bad data.`],
+    ['ARCH', `Last check: Position == 16 + 146? Yes. Bytes left over would mean "…is corrupted: the body is longer than its contents".`, { hl: null }]],
+   bts: `file.Position = HeaderSize;
+try { readings = ReadBody(reader, bodyLength); }
+catch (Exception e) when (e is EndOfStreamException or FormatException or ArgumentException)
+{ throw Corrupted(path, e.Message, e); }
+if (file.Position != HeaderSize + bodyLength) throw Corrupted(path, "the body is longer than its contents");
+
+ReadBody: stationCount ≤ bodyLength · ReadString × n · count ≤ bytesLeft / 41 and ≤ Array.MaxLength
+          per reading: index < stationIds.Length · new DateTimeOffset(ticks, TimeSpan.Zero) · 4 × ReadDouble · new Reading(...)` },
+ { act: 'II', title: 'Curtain call', dir: 'Three readings go back to the Caller.',
+   lines: [
+    ['ARCH', `Load returns 3 readings, in saved order. ${T('allornothing', 'All or nothing')}: either the whole list or an exception, never half a list.`, { look: { FS: 'ghost', BR: 'ghost', SHA: 'ghost' }, cur: null }],
+    ['MAIN', `And if I pass a blank path, that's still an ArgumentException: my mistake, not the file's.`],
+    ['ARCH', `One thing I can't tell you: what ArchiveException derives from. My exceptions are thrown inside Load's try. If ArchiveException is an IOException, Load's filter would wrap them a second time as "cannot be read: …". Send ArchiveException.cs and we'll know.`]],
+   bts: `public static IReadOnlyList<Reading> Load(string path)  // returns List<Reading> from Read` }
+];
+
+function mergeState(prev, d) {
+  if (!d) return prev;
+  const m = {};
+  for (const k of ['pos', 'look', 'icon', 'nb', 'fs']) m[k] = Object.assign({}, prev[k], d[k]);
+  if (d.nb0) m.nb = Object.assign({}, d.nb0, d.nb);
+  for (const k of ['n', 'cur', 'hl', 'patched', 'hashN', 'mode', 'funnel', 'disk']) m[k] = k in d ? d[k] : prev[k];
+  return m;
+}
+(function build() {
+  let cur = { pos: Object.assign({}, HOME), look: {}, icon: {}, nb: {}, fs: {}, n: 0, cur: null, hl: null, patched: false, hashN: null, mode: 'save', funnel: false, disk: [] };
+  for (const s of SCENES) {
+    cur = mergeState(cur, s);
+    s.snaps = s.lines.map(line => (cur = mergeState(cur, line[2])));
+  }
+})();
+
+/* ===================== tooltip ===================== */
+const tip = document.getElementById('tip');
+const stripTags = h => h.replace(/<[^>]+>/g, '');
+function showTip(html, ev) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(ev); }
+function moveTip(ev) {
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + w > innerWidth - 6) x = ev.clientX - w - pad;
+  if (y + h > innerHeight - 6) y = ev.clientY - h - pad;
+  tip.style.left = Math.max(6, x) + 'px'; tip.style.top = Math.max(6, y) + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+function byteTip(i, arr) {
+  const f = FIELD_AT[i]; const a = arr || B;
+  if (!f) return `<b>Offset ${i}</b>`;
+  const fb = hexs(a.slice(f.s, f.s + f.n));
+  const dec = f.k === 'bodylen' && !curPatchedForTip ? 'placeholder 0 (not patched yet)' : f.d;
+  return `<b>${f.l}</b><span class="m">offset 0x${i.toString(16).toUpperCase()} (${i}) · byte ${hex2(a[i])} = ${a[i]}</span><br><span class="m">field: offset ${f.s}, ${f.n} byte${f.n > 1 ? 's' : ''}</span><br><span class="m">${f.n > 12 ? fb.slice(0, 35) + ' …' : fb}</span><span class="like">${dec}</span>`;
+}
+let curPatchedForTip = true;
+document.addEventListener('mouseover', e => {
+  const d = e.target.closest('dfn[data-t]');
+  if (d && G[d.dataset.t]) { const [n, def, like] = G[d.dataset.t]; showTip(`<b>${n}</b>${def}${like ? `<span class="like">On stage: ${like}</span>` : ''}`, e); return; }
+  const c = e.target.closest('[data-i]');
+  if (c && c.closest('.hexb, .ps')) {
+    const i = +c.dataset.i;
+    curPatchedForTip = c.closest('.ps') ? true : !!snapAt(sc, ln).patched;
+    if (c.closest('.hexb') && i >= snapAt(sc, ln).n) { showTip(`<b>Offset ${i}</b>not written yet`, e); return; }
+    showTip(byteTip(i), e);
+    if (c.closest('.ps')) psHover(i);
+    return;
+  }
+  hideTip(); psHover(null);
+});
+document.addEventListener('mousemove', e => { if (tip.style.display === 'block') moveTip(e); });
+
+/* ===================== engine ===================== */
+const $ = id => document.getElementById(id);
+let sc = 0, ln = 0, timer = null;
+const seen = new Set([0]);
+const fmt = t => t.replace(/\[\[(\w+)\|([^\]]+)\]\]/g, (_, k, l) => `<dfn data-t="${k}">${l}</dfn>`);
+const termsOf = s => { const o = []; s.lines.forEach(([, t]) => t.replace(/\[\[(\w+)\|/g, (_, k) => { if (!o.includes(k)) o.push(k); })); return o; };
+const termCard = (k, id) => { const [n, d, like] = G[k]; return `<div class="term" id="${id}-${k}"><h4>${n}</h4><p>${d}</p>${like ? `<span class="like">On stage: ${like}</span>` : ''}</div>`; };
+
+$('cast').innerHTML = Object.keys(CAST).map(k => `<div class="castm">${svg(SPR[k])}<div><b style="color:${CAST[k].c}">${CAST[k].name}</b><span>${CAST[k].real}</span></div></div>`).join('');
+$('allTerms').innerHTML = Object.keys(G).sort((a, b) => G[a][0].localeCompare(G[b][0])).map(k => termCard(k, 'a')).join('');
+$('dots').innerHTML = SCENES.map((s, i) => (i === 0 || SCENES[i - 1].act !== s.act ? `<span class="act">ACT ${s.act}</span>` : '') + `<button data-i="${i}" title="${s.title}">${i + 1}</button>`).join('');
+$('dots').querySelectorAll('button').forEach(b => b.onclick = () => { stop(); go(+b.dataset.i, 0); });
+$('set').innerHTML = `
+  <div class="desk" style="left:${DESK}%"><div class="cursor" id="deskcur"></div><span class="lbl">the File Clerk's desk</span></div>
+  <div class="door" style="left:${DOOR}%"><div class="sign" id="doorsign"></div><span class="lbl">the disk</span></div>
+  <div class="funnel off" id="funnel" style="left:${FUNNEL}%"><i></i><span class="lbl">CryptoStream</span></div>`;
+$('actors').innerHTML = Object.keys(CAST).map(k => `<div class="actor${BACK.includes(k) ? ' back' : ''}" id="a_${k}" style="--c:${CAST[k].c};left:${HOME[k]}%">${svg(SPR[k])}<div class="plate">${CAST[k].name}</div></div>`).join('');
+
+// byte board skeleton
+(function () {
+  let h = '<span></span>' + [...Array(16).keys()].map(i => `<span class="colh">${hex2(i)}</span>`).join('') + '<span></span><span class="colh" style="text-align:left;padding-left:6px">Ascii</span>';
+  for (let r = 0; r < B.length; r += 16) {
+    h += `<span class="off">${r.toString(16).toUpperCase().padStart(4, '0')}</span>`;
+    for (let i = r; i < r + 16; i++) h += i < B.length ? `<span class="c" id="c${i}" data-i="${i}" style="--kc:var(--k-${FIELD_AT[i].kc})">··</span>` : '<span></span>';
+    h += `<span></span><span class="asc" id="asc${r}"></span>`;
+  }
+  $('hexb').innerHTML = h;
+})();
+const asciiOf = b => (b >= 0x20 && b <= 0x7e) ? String.fromCharCode(b) : b >= 0x80 ? '?' : '.';
+function renderBoard(s) {
+  for (let i = 0; i < B.length; i++) {
+    const el = $('c' + i); const written = i < s.n;
+    const ph = written && !s.patched && i >= 8 && i < 16;
+    const v = ph ? 0 : B[i];
+    el.textContent = written ? hex2(v) : '··';
+    el.className = 'c' + (written ? ' w' : '') + (ph ? ' ph' : '') + (s.hl && i >= s.hl[0] && i < s.hl[1] && written ? ' hl' : '') + (s.cur === i ? ' cur' : '');
+  }
+  if (s.cur === B.length) $('c' + (B.length - 1)).classList.add('cur');
+  for (let r = 0; r < B.length; r += 16) {
+    let t = '';
+    for (let i = r; i < Math.min(r + 16, B.length); i++) t += i < s.n ? asciiOf(!s.patched && i >= 8 && i < 16 ? 0 : B[i]) : ' ';
+    $('asc' + r).textContent = t;
+  }
+  $('boardTitle').textContent = s.mode === 'save' ? `The bytes in readings.bin.tmp so far · ${s.n} of 194` : 'readings.bin, all 194 bytes, as the Reader sees them';
+  const pos = s.cur === null ? '—' : `${s.cur} (0x${s.cur.toString(16).toUpperCase()})`;
+  $('boardnote').innerHTML = `<b>Position:</b> ${pos}${s.cur === B.length ? ' (end of file)' : ''}<br>${s.hashN !== null ? `<b>Bytes fed to SHA-256:</b> ${s.hashN}<br>` : ''}${!s.patched && s.n >= 16 ? '<b>Dashed:</b> body-length placeholder, still zero.<br>' : ''}<span style="color:#6f6a62">Underline = Position · bright = bytes this line touches · hover a byte to decode it.</span><div class="legend">${Object.entries(KINDS).map(([k, n]) => `<span style="--kc:var(--k-${k})">${n}</span>`).join('')}</div>`;
+}
+
+function snapAt(a, b) { return SCENES[a].snaps[b]; }
+function prevSnapOf(a, b) { return b > 0 ? SCENES[a].snaps[b - 1] : a > 0 ? SCENES[a - 1].snaps.at(-1) : null; }
+function renderWalls(s, p) {
+  const P = p || s;
+  const chg = (grp, k) => JSON.stringify((P[grp] || {})[k]) !== JSON.stringify((s[grp] || {})[k]) ? 'chg' : '';
+  const nbk = Object.keys(s.nb);
+  $('notebook').innerHTML = `<h5>The Archivist's notebook</h5><div class="kvw">${nbk.length ? nbk.map(k => `<span>${k}</span><b class="${chg('nb', k)}">${s.nb[k]}</b>`).join('') : '<span class="none">nothing yet</span>'}</div>`;
+  $('slate').innerHTML = `<h5>The File Clerk's slate</h5><div class="kvw">
+    <span>open file</span><b class="${chg('fs', 'name')}">${s.fs.name}</b>
+    <span>FileAccess</span><b class="${chg('fs', 'access')}">${s.fs.access}</b>
+    <span>FileShare</span><b class="${chg('fs', 'share')}">${s.fs.share}</b>
+    <span>Position</span><b class="${JSON.stringify(P.cur) !== JSON.stringify(s.cur) ? 'chg' : ''}">${s.cur === null ? '—' : s.cur}</b>
+    <span>Length</span><b>${s.fs.name === '—' || s.cur === null && s.mode === 'save' && s.n === 0 ? '—' : s.n}</b></div>
+    <div class="disk">on disk: ${s.disk.map(d => `<span class="${d.startsWith('~') ? 'tmp' : ''}">${d.replace(/^~/, '')}</span>`).join('')}</div>`;
+  $('deskcur').textContent = s.cur === null ? 'closed' : 'Position ' + s.cur;
+  $('doorsign').textContent = s.disk.some(d => d.startsWith('~')) ? '.tmp inside' : 'readings.bin';
+  $('funnel').classList.toggle('off', !s.funnel);
+}
+function renderScene() {
+  const s = SCENES[sc];
+  $('sn').textContent = `Act ${s.act} · Scene ${sc + 1} of ${SCENES.length}`;
+  $('st').textContent = s.title;
+  $('dir').textContent = s.dir;
+  $('btsText').textContent = s.bts;
+  const ks = termsOf(s);
+  $('sceneTerms').innerHTML = ks.length ? ks.map(k => termCard(k, 't')).join('') : '<div class="note">No new terms in this scene.</div>';
+  $('dots').querySelectorAll('button').forEach(b => { const i = +b.dataset.i; b.classList.toggle('on', i === sc); b.classList.toggle('seen', seen.has(i)); });
+}
+function renderState(s, p) {
+  for (const k of Object.keys(CAST)) {
+    const el = $('a_' + k), look = s.look[k] || '';
+    el.style.left = s.pos[k] + '%';
+    el.className = 'actor' + (BACK.includes(k) ? ' back' : '') + (look ? ' ' + look : '');
+    el.querySelectorAll('.badge,.icon').forEach(n => n.remove());
+    if (s.icon[k]) el.insertAdjacentHTML('beforeend', `<div class="icon">${s.icon[k]}</div>`);
+  }
+  renderWalls(s, p);
+  renderBoard(s);
+}
+function headOf(who) {
+  const s = snapAt(sc, ln), wrap = $('stagewrap'), W = wrap.clientWidth, H = wrap.clientHeight;
+  const back = BACK.includes(who);
+  const x = s.pos[who] / 100 * W;
+  const foot = back ? 0.27 * H : 0.03 * H;
+  const h = back ? 72 : 80;
+  return { x, y: H - foot - 14 - h };
+}
+function renderLine() {
+  const s = SCENES[sc];
+  $('script').innerHTML = `<li class="sd">${s.dir}</li>` + s.lines.map(([who, t], i) =>
+    `<li class="${i < ln ? 'done' : i === ln ? 'cur' : ''}" data-i="${i}" style="--c:${CAST[who].c}"><b>${CAST[who].name}</b>${fmt(t)}</li>`).join('');
+  $('script').querySelectorAll('li[data-i]').forEach(li => li.onclick = e => { if (e.target.tagName === 'DFN') return; stop(); go(sc, +li.dataset.i); });
+  wireDfn($('script'));
+  renderState(snapAt(sc, ln), prevSnapOf(sc, ln));
+  const [who, text] = s.lines[ln];
+  Object.keys(CAST).forEach(k => $('a_' + k).classList.toggle('talk', k === who));
+  const b = $('bubble');
+  b.classList.remove('show'); void b.offsetWidth;
+  b.style.setProperty('--c', CAST[who].c);
+  b.innerHTML = `<span class="who">${CAST[who].name}</span>${fmt(text)}`;
+  wireDfn(b);
+  placeBubble(who);
+  b.classList.add('show');
+  $('prev').disabled = sc === 0 && ln === 0;
+  $('next').disabled = sc === SCENES.length - 1 && ln === s.lines.length - 1;
+  $('prevS').disabled = sc === 0; $('nextS').disabled = sc === SCENES.length - 1;
+}
+function placeBubble(who) {
+  const wrap = $('stagewrap'), b = $('bubble'), W = wrap.clientWidth, H = wrap.clientHeight;
+  const bw = W * 0.44, minL = W * 0.275, maxL = W * 0.725 - bw;
+  const { x, y } = headOf(who);
+  const left = Math.max(minL, Math.min(maxL, x - bw / 2));
+  b.style.width = bw + 'px'; b.style.left = left + 'px'; b.style.top = (H * 0.115) + 'px';
+  const by = H * 0.115 + b.offsetHeight;
+  const sx = Math.max(left + 16, Math.min(left + bw - 16, x));
+  $('pointer').innerHTML = `<line x1="${sx}" y1="${by}" x2="${x}" y2="${Math.max(by + 4, y - 4)}" stroke="rgba(251,247,236,.6)" stroke-width="2" stroke-dasharray="5 4"/><circle cx="${x}" cy="${Math.max(by + 4, y - 4)}" r="3" fill="#fbf7ec"/>`;
+}
+function wireDfn(root) {
+  root.querySelectorAll('dfn').forEach(d => d.onclick = e => {
+    e.stopPropagation();
+    const el = $('t-' + d.dataset.t) || $('a-' + d.dataset.t); if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1800);
+  });
+}
+function go(s, l) {
+  const changed = s !== sc;
+  sc = Math.max(0, Math.min(SCENES.length - 1, s));
+  ln = Math.max(0, Math.min(SCENES[sc].lines.length - 1, l));
+  seen.add(sc);
+  if (changed) renderScene();
+  renderLine();
+}
+function nextLine() {
+  if (ln < SCENES[sc].lines.length - 1) go(sc, ln + 1);
+  else if (sc < SCENES.length - 1) go(sc + 1, 0);
+  else { stop(); return false; }
+  return true;
+}
+function prevLine() { if (ln > 0) go(sc, ln - 1); else if (sc > 0) go(sc - 1, SCENES[sc - 1].lines.length - 1); }
+function stop() { clearTimeout(timer); timer = null; $('play').textContent = '▶ Play'; }
+function tick() { const t = stripTags(SCENES[sc].lines[ln][1]); timer = setTimeout(() => { if (nextLine()) tick(); }, 2000 + t.length * 40); }
+$('play').onclick = () => { if (timer) { stop(); return; } $('play').textContent = '❚❚ Pause'; tick(); };
+$('next').onclick = () => { stop(); nextLine(); };
+$('prev').onclick = () => { stop(); prevLine(); };
+$('nextS').onclick = () => { stop(); go(sc + 1, 0); };
+$('prevS').onclick = () => { stop(); go(sc - 1, 0); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight') { stop(); e.shiftKey ? go(sc + 1, 0) : nextLine(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { stop(); e.shiftKey ? go(sc - 1, 0) : prevLine(); e.preventDefault(); }
+  else if (e.key === ' ' && document.activeElement.tagName !== 'BUTTON') { $('play').click(); e.preventDefault(); }
+});
+new ResizeObserver(() => placeBubble(SCENES[sc].lines[ln][0])).observe($('stagewrap'));
+wireDfn($('allTerms'));
+renderScene(); renderLine();
+
+/* ===================== Format-Hex ===================== */
+let psMode = 'color';
+function renderPS() {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const kc = i => `style="--kc:var(--k-${FIELD_AT[i].kc})"`;
+  const cls = psMode === 'color' ? 'k' : '';
+  let o = `<span class="prompt">PS C:\\WeatherPipeline&gt; </span><span class="cmd">Format-Hex</span> <span class="arg">.\\readings.bin</span>\n\n`;
+  o += `<span class="dimh">   Label: C:\\WeatherPipeline\\readings.bin</span>\n\n`;
+  o += `<span class="dimh">          Offset Bytes                                           Ascii</span>\n`;
+  o += `<span class="dimh">                 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F</span>\n`;
+  o += `<span class="dimh">          ------ ----------------------------------------------- -----</span>\n`;
+  for (let r = 0; r < B.length; r += 16) {
+    o += r.toString(16).toUpperCase().padStart(16, '0') + ' ';
+    const end = Math.min(r + 16, B.length);
+    const hx = [];
+    for (let i = r; i < end; i++) hx.push(`<span data-i="${i}" class="${cls}" ${kc(i)}>${hex2(B[i])}</span>`);
+    o += hx.join(' ') + ' '.repeat((16 - (end - r)) * 3) + ' ';
+    for (let i = r; i < end; i++) o += `<span data-i="${i}" class="${cls}" ${kc(i)}>${esc(asciiOf(B[i]))}</span>`;
+    o += '\n';
+  }
+  o += `\n<span class="prompt">PS C:\\WeatherPipeline&gt; </span>`;
+  $('ps').innerHTML = o;
+}
+function psHover(i) {
+  $('ps').querySelectorAll('span.on').forEach(s => s.classList.remove('on'));
+  if (i === null) return;
+  const f = FIELD_AT[i];
+  for (let j = f.s; j < f.s + f.n; j++) $('ps').querySelectorAll(`span[data-i="${j}"]`).forEach(s => s.classList.add('on'));
+}
+$('pstools').querySelectorAll('button').forEach(b => b.onclick = () => { psMode = b.dataset.m; $('pstools').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderPS(); });
+renderPS();
+$('legend').innerHTML = Object.entries(KINDS).map(([k, n]) => `<span style="--kc:var(--k-${k})">${n}</span>`).join('');
+(function fieldTable() {
+  let h = '<tr><th>Offset</th><th>Len</th><th>Field</th><th>Bytes on disk</th><th>Means</th></tr>';
+  const grp = (s, t) => DATA.fields.some(f => f.s === s) ? `<tr class="grp"><td colspan="5">${t}</td></tr>` : '';
+  DATA.fields.forEach(f => {
+    if (f.s === 0) h += grp(0, 'Header · 16 bytes · not hashed');
+    if (f.s === 16) h += grp(16, 'Body · 146 bytes · hashed');
+    if (f.k === 'ridx') h += `<tr class="grp"><td colspan="5">${f.l.split(':')[0]} · 41 bytes</td></tr>`;
+    if (f.k === 'hash') h += grp(f.s, 'Trailer · 32 bytes');
+    const b = hexs(B.slice(f.s, f.s + f.n));
+    h += `<tr style="--kc:var(--k-${f.kc})"><td class="m">0x${f.s.toString(16).toUpperCase().padStart(2, '0')} (${f.s})</td><td class="m">${f.n}</td><td><span class="swatch"></span>${f.l.replace(/^Reading \d: /, '')}</td><td class="bytes">${b}</td><td>${f.d.length > 40 && f.k === 'hash' ? f.d.slice(0, 32) + '…' : f.d}</td></tr>`;
+  });
+  $('fields').innerHTML = h;
+})();
+
+/* ===================== SHA-256 (for the bench) ===================== */
+const SHA_K = (() => { const k = [], p = []; for (let n = 2; p.length < 64; n++) if (p.every(q => n % q)) p.push(n); for (const q of p) k.push((Math.cbrt(q) % 1) * 2 ** 32 >>> 0); return k; })();
+const SHA_H = (() => { const h = [], p = [2, 3, 5, 7, 11, 13, 17, 19]; for (const q of p) h.push((Math.sqrt(q) % 1) * 2 ** 32 >>> 0); return h; })();
+function sha256(bytes) {
+  const ror = (x, n) => (x >>> n) | (x << (32 - n));
+  const l = bytes.length, padded = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+  padded.set(bytes); padded[l] = 0x80;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 4, (l * 8) >>> 0); dv.setUint32(padded.length - 8, Math.floor(l * 8 / 2 ** 32));
+  let H = SHA_H.slice(); const W = new Uint32Array(64);
+  for (let o = 0; o < padded.length; o += 64) {
+    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = W[i - 15], b = W[i - 2]; W[i] = (W[i - 16] + (ror(a, 7) ^ ror(a, 18) ^ (a >>> 3)) + W[i - 7] + (ror(b, 17) ^ ror(b, 19) ^ (b >>> 10))) >>> 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) >>> 0;
+      const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H = [a, b, c, d, e, f, g, h].map((x, i) => (H[i] + x) >>> 0);
+  }
+  const out = new Uint8Array(32); H.forEach((x, i) => new DataView(out.buffer).setUint32(i * 4, x)); return out;
+}
+
+/* ===================== the bench: a port of Read ===================== */
+const P = 'readings.bin';
+class NetEx { constructor(type, msg, base) { this.type = type; this.msg = msg; this.base = base; } }
+function simRead(b) {
+  const steps = [], L = b.length;
+  const ok = t => steps.push(['ok', t]);
+  const out = (msg, t) => { steps.push(['bad', t]); return { steps, error: msg }; };
+  const trunc = (e, a) => `The archive '${P}' is truncated: it should be ${e} bytes but is ${a}.`;
+  const corr = r => `The archive '${P}' is corrupted: ${r}`;
+  const MAG = [0x57, 0x50, 0x41, 0x52];
+  const ml = Math.min(4, L);
+  const got = hexs(b.slice(0, ml)) || 'nothing';
+  if (ml === 0 || !MAG.slice(0, ml).every((x, i) => b[i] === x)) return out(`The file '${P}' is not a reading archive.`, `Magic: ReadAtLeast returned ${ml} byte(s): ${got}; expected (a prefix of) 57 50 41 52`);
+  ok(`Magic: ${got}${ml < 4 ? ' (only ' + ml + ' bytes, but they match a prefix of WPAR)' : ' = WPAR'}`);
+  if (L < 16) return out(trunc(16, L), `file.Length ${L} < HeaderSize 16`);
+  ok(`file.Length ${L} ≥ HeaderSize 16`);
+  const dv = new DataView(b.buffer, b.byteOffset, L);
+  const ver = dv.getInt32(4, true);
+  if (ver !== 1) return out(`The archive '${P}' has format version ${ver}; only version 1 can be loaded.`, `ReadInt32 at 4: ${hexs(b.slice(4, 8))} → ${ver} ≠ FormatVersion 1`);
+  ok(`Version: ${hexs(b.slice(4, 8))} → 1`);
+  const bl = dv.getBigInt64(8, true);
+  if (bl < 0n || bl > 9223372036854775807n - 16n - 32n) return out(corr('the body length is impossible'), `ReadInt64 at 8: ${hexs(b.slice(8, 16))} → ${bl}: ${bl < 0n ? 'negative' : 'would overflow'}`);
+  ok(`Body length: ${hexs(b.slice(8, 16))} → ${bl}`);
+  const exp = 16n + bl + 32n;
+  if (BigInt(L) < exp) return out(trunc(exp, L), `expectedLength 16 + ${bl} + 32 = ${exp}, file.Length ${L}: too short`);
+  if (BigInt(L) > exp) return out(corr('it has extra bytes after its end'), `expectedLength 16 + ${bl} + 32 = ${exp}, file.Length ${L}: too long`);
+  ok(`Length: 16 + ${bl} + 32 = ${exp} = file.Length`);
+  const n = Number(bl);
+  const stored = b.slice(16 + n, 48 + n), comp = sha256(b.slice(16, 16 + n));
+  const same = stored.every((x, i) => x === comp[i]);
+  const sh = a => hexs(a.slice(0, 4)) + ' … ' + hexs(a.slice(30));
+  if (!same) return out(corr('its checksum does not match'), `SHA-256 of bytes 16–${15 + n}: ${sh(comp)}; stored: ${sh(stored)}`);
+  ok(`SHA-256: computed ${sh(comp)} = stored`);
+  // ReadBody
+  let pos = 16; const readings = [];
+  const need = k => { if (pos + k > L) throw new NetEx('EndOfStreamException', '‹EndOfStreamException message›', 'IOException'); };
+  const r7 = () => { let res = 0, shift = 0, bt; for (let i = 0; i < 5; i++) { need(1); bt = b[pos++]; if (i === 4 && bt > 0x0f) throw new NetEx('FormatException', '‹BinaryReader FormatException message›'); res |= (bt & 0x7f) << shift; shift += 7; if (!(bt & 0x80)) return res | 0; } return res | 0; };
+  const r64 = () => { need(8); const v = dv.getBigInt64(pos, true); pos += 8; return v; };
+  const rD = () => { need(8); const v = dv.getFloat64(pos, true); pos += 8; return v; };
+  const rS = () => {
+    const len = r7();
+    if (len < 0) throw new NetEx('IOException', '‹BinaryReader IOException message›', 'IOException', true);
+    need(len); const bytes = b.slice(pos, pos + len); pos += len;
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { throw new NetEx('DecoderFallbackException', `‹DecoderFallbackException message, naming the bytes ${hexs(bytes.filter((x, i) => true).slice(0, 8))}›`, 'ArgumentException'); }
+  };
+  try {
+    const sCount = r7();
+    if (sCount < 0 || sCount > n) throw new NetEx('FormatException', 'The number of stations is impossible.');
+    ok(`Station count: ${sCount} (≤ bodyLength ${n})`);
+    const ids = [];
+    for (let i = 0; i < sCount; i++) { const st = pos; ids.push(rS()); ok(`Station ${i}: ${hexs(b.slice(st, pos))} → "${ids[i]}"`); }
+    const count = r64(); const left = BigInt(16 + n - pos);
+    if (count < 0n || count > left / 41n || count > 2147483591n) throw new NetEx('FormatException', 'The number of readings does not fit in the file.', null, `count ${count}, bytesLeft ${left}, ${left} / 41 = ${left / 41n}`);
+    ok(`Reading count: ${count} ≤ bytesLeft ${left} / 41 = ${left / 41n}`);
+    for (let i = 0; i < Number(count); i++) {
+      const idx = r7();
+      if (idx < 0 || idx >= ids.length) throw new NetEx('FormatException', 'A reading refers to a station that does not exist.', null, `reading ${i}: index ${idx}, but only ${ids.length} station(s)`);
+      const t = r64();
+      if (t < 0n || t > 3155378975999999999n) throw new NetEx('ArgumentOutOfRangeException', '‹DateTimeOffset constructor message›', 'ArgumentException');
+      const vals = [rD(), rD(), rD(), rD()];
+      readings.push({ id: ids[idx], t, vals });
+      ok(`Reading ${i}: station ${idx} "${ids[idx]}", ${new Date(Number((t - 621355968000000000n) / 10000n)).toISOString().replace('.000Z', 'Z')}, ${vals.join(', ')} · Reading constructor: not simulated`);
+    }
+  } catch (e) {
+    if (!(e instanceof NetEx)) throw e;
+    const caught = ['EndOfStreamException', 'FormatException'].includes(e.type) || e.base === 'ArgumentException';
+    const detail = e.base === undefined || e.base === null ? '' : ` (${e.type} is an ${e.base})`;
+    if (caught) return out(corr(e.msg), `ReadBody threw ${e.type}${detail}: caught by the "EndOfStream or Format or Argument" filter${arguments[1] || ''}`);
+    return out(`(not an ArchiveException from Read) ${e.type} escapes Read; Load's IsFileFailure filter would turn it into "The archive '${P}' cannot be read: ${e.msg}"`, `ReadBody threw ${e.type}: not matched by the filter`);
+  }
+  if (pos !== 16 + n) return out(corr('the body is longer than its contents'), `Position after the readings: ${pos}; end of body: ${16 + n}`);
+  ok(`Position ${pos} = end of body ${16 + n}`);
+  return { steps, readings };
+}
+
+/* scenarios */
+const clone = () => Uint8Array.from(B);
+const reseal = a => { const dv = new DataView(a.buffer); const n = Number(dv.getBigInt64(8, true)); a.set(sha256(a.slice(16, 16 + n)), 16 + n); return a; };
+const SIMS = [
+  { g: 'As written', k: 'orig', label: 'The original file', note: 'The 194 bytes from the play, untouched.', f: () => clone() },
+  { g: 'Accidents', k: 'flip', label: 'Flip one bit in a temperature', note: 'Byte 55 is the top byte of reading 0\'s temperature (C0). Flipping its top bit, the sign bit, turns −18.5 into +18.5. One bit in 194 bytes.', f: () => { const a = clone(); a[55] ^= 0x80; return a; } },
+  { g: 'Accidents', k: 'hashb', label: 'Damage the stored hash', note: 'Byte 170 sits inside the 32-byte trailer. The data is fine, but the seal no longer matches.', f: () => { const a = clone(); a[170] ^= 0x01; return a; } },
+  { g: 'Accidents', k: 'cut', label: 'Cut off the last 10 bytes', note: 'A copy interrupted before the end.', f: () => B.slice(0, 184) },
+  { g: 'Accidents', k: 'app', label: 'Append one byte', note: 'Something added a 0x0A after the end.', f: () => { const a = new Uint8Array(195); a.set(B); a[194] = 0x0a; return a; } },
+  { g: 'Accidents', k: 'empty', label: 'Empty file', note: '0 bytes. ReadAtLeast returns 0.', f: () => new Uint8Array(0) },
+  { g: 'Accidents', k: 'wp', label: 'Only "WP"', note: 'A 2-byte file, 57 50. It matches the first two letters of the magic, so it gets past the magic check.', f: () => B.slice(0, 2) },
+  { g: 'Wrong file', k: 'zip', label: 'A ZIP file', note: 'ZIP files start with 50 4B 03 04 ("PK..").', f: () => { const a = clone(); a.set([0x50, 0x4b, 0x03, 0x04], 0); return a; } },
+  { g: 'Wrong file', k: 'v2', label: 'Version 2', note: 'Byte 4 changed from 01 to 02: a file from a future version of the code.', f: () => { const a = clone(); a[4] = 2; return a; } },
+  { g: 'Header damage (not hashed)', k: 'bl145', label: 'Body length 146 → 145', note: 'Byte 8: 92 → 91. The header isn\'t covered by the hash, so the length check has to catch it.', f: () => { const a = clone(); a[8] = 0x91; return a; } },
+  { g: 'Header damage (not hashed)', k: 'bl147', label: 'Body length 146 → 147', note: 'Byte 8: 92 → 93.', f: () => { const a = clone(); a[8] = 0x93; return a; } },
+  { g: 'Header damage (not hashed)', k: 'blneg', label: 'Body length → −1', note: 'Bytes 8–15 all FF: as a signed int64 that is −1.', f: () => { const a = clone(); a.fill(0xff, 8, 16); return a; } },
+  { g: 'Forger (hash recomputed)', k: 'warm', label: '−18.5 → +18.5, resealed', note: 'The same bit flip as above, but the SHA-256 is recomputed afterwards. A checksum is not a signature.', f: () => { const a = clone(); a[55] ^= 0x80; return reseal(a); } },
+  { g: 'Forger (hash recomputed)', k: 'cnt', label: 'Reading count 3 → 4', note: 'Byte 31: 03 → 04, then resealed.', f: () => { const a = clone(); a[31] = 4; return reseal(a); } },
+  { g: 'Forger (hash recomputed)', k: 'idx', label: 'Station index → 5', note: 'Byte 121 (reading 2\'s station index): 00 → 05, then resealed. There are only 2 stations.', f: () => { const a = clone(); a[121] = 5; return reseal(a); } },
+  { g: 'Forger (hash recomputed)', k: 'utf', label: 'Invalid UTF-8 in "KRG-02"', note: 'Byte 25 ("K", 4B) → FF, which is never valid in UTF-8. Resealed.', f: () => { const a = clone(); a[25] = 0xff; return reseal(a); } },
+  { g: 'Forger (hash recomputed)', k: 'long', label: 'An extra byte inside the body', note: 'A 00 inserted at offset 162 (end of the body), body length set to 147, resealed. Every count still fits.', f: () => { const a = new Uint8Array(195); a.set(B.slice(0, 162)); a[162] = 0; a.set(B.slice(162), 163); a[8] = 147; return reseal(a); } }
+];
+function miniDump(a) {
+  const rows = [];
+  for (let r = 0; r < Math.max(a.length, 16); r += 16) {
+    let h = r.toString(16).toUpperCase().padStart(4, '0') + '  ';
+    for (let i = r; i < r + 16; i++) {
+      if (i < a.length) { const d = i >= B.length || a[i] !== B[i]; h += (d ? `<span class="d">${hex2(a[i])}</span>` : hex2(a[i])) + ' '; }
+      else if (i < B.length) h += '<span class="x">--</span> ';
+      else h += '   ';
+    }
+    rows.push(h);
+    if (r + 16 >= a.length && r + 16 >= B.length) break;
+  }
+  return (a.length === 0 ? '(empty file: every original byte is gone)\n' : '') + rows.join('\n') + `\n\n${a.length} bytes · red = changed or added · -- = missing`;
+}
+function runSim(k) {
+  const s = SIMS.find(x => x.k === k);
+  $('sims').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  const a = s.f();
+  $('simnote').textContent = s.note;
+  $('mini').innerHTML = miniDump(a);
+  const r = simRead(a);
+  $('steps').innerHTML = r.steps.map(([c, t]) => `<li class="${c}">${t}</li>`).join('');
+  if (r.error) {
+    const isArchive = !r.error.startsWith('(not');
+    $('verdict').innerHTML = `<div class="verdict badv">${isArchive ? 'Load throws <b>ArchiveException</b>:' : ''}<br><code>${r.error}</code><br><span class="note">Nothing is returned; no Reading was handed to the caller.</span></div>`;
+  } else {
+    $('verdict').innerHTML = `<div class="verdict good">Load returns <b>${r.readings.length} readings</b> (assuming the Reading constructor, not simulated, accepts them):<table><tr><th>station</th><th>UTC</th><th>°C</th><th>%</th><th>hPa</th><th>m/s</th></tr>${r.readings.map(x => `<tr><td>${x.id}</td><td>${new Date(Number((x.t - 621355968000000000n) / 10000n)).toISOString().slice(0, 16).replace('T', ' ')}</td>${x.vals.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table>${k === 'warm' ? '<p style="margin:8px 0 0">The file was changed on purpose and still loads: 18.5 °C in Astana in December. SHA-256 without a key only catches accidents.</p>' : ''}</div>`;
+  }
+}
+let lastG = '';
+$('sims').innerHTML = SIMS.map(s => { const g = s.g !== lastG ? `<div class="grp">${s.g}</div>` : ''; lastG = s.g; return g + `<button data-k="${s.k}">${s.label}</button>`; }).join('');
+$('sims').querySelectorAll('button').forEach(b => b.onclick = () => runSim(b.dataset.k));
+runSim('orig');
+// self-check: the embedded trailer must equal this page's SHA-256 of the body
+window.__selfcheck = hexs(sha256(B.slice(16, 162))) === hexs(B.slice(162));
+</script>
+</body>
+</html>
