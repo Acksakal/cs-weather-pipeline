@@ -9,7 +9,9 @@ namespace WeatherPipeline.Core.Alerts;
 /// </summary>
 /// <remarks>
 /// The publisher knows no rule by name: rules come in through the constructor, so a new rule needs
-/// no change here (FR-E3). Not safe for use from several threads at once.
+/// no change here (FR-E3). Safe to use from several threads at once. The handlers then also run on
+/// those threads, at the same time, so they must be thread-safe. All readings of one station should
+/// come from one thread, in time order; otherwise gaps between them mean nothing.
 /// </remarks>
 public sealed class PipelinePublisher
 {
@@ -19,6 +21,10 @@ public sealed class PipelinePublisher
     // Only the latest reading of each station is kept, so memory grows with the number of
     // stations, not with the number of readings.
     private readonly Dictionary<string, Reading> _lastReadings = [];
+
+    // Held only while the dictionary is used. Rules and handlers run outside it, so a slow handler
+    // does not make other threads wait.
+    private readonly Lock _lock = new();
 
     /// <param name="silenceThreshold">
     /// A gap between two readings of one station longer than this raises <see cref="StationSilent"/>.
@@ -74,8 +80,12 @@ public sealed class PipelinePublisher
     {
         ArgumentNullException.ThrowIfNull(reading);
 
-        _lastReadings.TryGetValue(reading.StationId, out var previous);
-        _lastReadings[reading.StationId] = reading;
+        Reading? previous;
+        lock (_lock)
+        {
+            _lastReadings.TryGetValue(reading.StationId, out previous);
+            _lastReadings[reading.StationId] = reading;
+        }
         var context = new RuleContext(reading, previous);
 
         // "?.Invoke" reads the field once, so a handler that unsubscribes in the meantime cannot

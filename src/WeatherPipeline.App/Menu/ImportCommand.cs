@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using WeatherPipeline.Core.Alerts;
 using WeatherPipeline.Core.IO;
+using WeatherPipeline.Core.Logging;
 using WeatherPipeline.Core.Models;
+using WeatherPipeline.Core.Processing;
 using WeatherPipeline.Core.Storage;
 
 namespace WeatherPipeline.App.Menu;
@@ -9,7 +12,8 @@ namespace WeatherPipeline.App.Menu;
 internal sealed class ImportCommand(
     PipelinePublisher publisher,
     IStore<ReadingKey, Reading> readings,
-    List<FileImportResult> importResults)
+    List<FileImportResult> importResults,
+    Logger logger)
 {
     private const string StationFilePattern = "*.csv";
     private const int MaxAlertsPrinted = 10;
@@ -18,12 +22,20 @@ internal sealed class ImportCommand(
     {
         var path = Prompt.FilePath("File or folder", Defaults.DataDirectory);
         var files = FindFiles(path);
+        var way = Prompt.WholeNumber("1 = one file at a time, 2 = dedicated threads, 3 = thread pool", 3, 1, 3);
+        var progress = new ImportProgress();
+        var importer = CreateImporter(way, progress);
         var countBefore = readings.Count;
+        logger.Info($"Import of {files.Count} file(s) from {path} with {importer.GetType().Name}.");
 
-        var results = ImportAndPrintAlerts(files);
+        var started = Stopwatch.GetTimestamp();
+        var results = ImportUntilCancelled(importer, files, progress);
+        var duration = Stopwatch.GetElapsedTime(started);
 
         importResults.AddRange(results);
         PrintSummary(results);
+        LogSummary(results);
+        Console.WriteLine($"Files finished: {results.Count(result => result.IsComplete)} of {results.Count}, in {duration.TotalSeconds:F2} s");
         Console.WriteLine($"New readings stored: {readings.Count - countBefore:N0}");
     }
 
@@ -39,30 +51,84 @@ internal sealed class ImportCommand(
             : throw new UserInputException($"The folder '{path}' has no {StationFilePattern} files.");
     }
 
-    private IReadOnlyList<FileImportResult> ImportAndPrintAlerts(IReadOnlyList<string> files)
+    private IStationFileImporter CreateImporter(int way, ImportProgress progress)
     {
+        var fileImporter = new StationFileImporter(publisher.Accept, publisher.Reject, progress);
+        return way switch
+        {
+            1 => fileImporter,
+            2 => new ThreadImporter(fileImporter),
+            _ => new PoolImporter(fileImporter),
+        };
+    }
+
+    private IReadOnlyList<FileImportResult> ImportUntilCancelled(
+        IStationFileImporter importer, IReadOnlyList<string> files, ImportProgress progress)
+    {
+        // Not disposed: Ctrl+C is handled on another thread, which could still be using it. Without
+        // a timer it holds nothing that needs disposing.
+        var cancellation = new CancellationTokenSource();
+        void CancelImport(object? sender, ConsoleCancelEventArgs e)
+        {
+            e.Cancel = true; // stop the import, not the app
+            cancellation.Cancel();
+        }
+
+        Console.WriteLine($"Importing {files.Count} file(s)... Press Ctrl+C to cancel.");
+        Console.CancelKeyPress += CancelImport;
+        try
+        {
+            return ImportAndPrintAlerts(importer, files, progress, cancellation.Token);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= CancelImport; // at the menu, Ctrl+C closes the app as usual
+        }
+    }
+
+    private IReadOnlyList<FileImportResult> ImportAndPrintAlerts(
+        IStationFileImporter importer, IReadOnlyList<string> files, ImportProgress progress, CancellationToken cancellation)
+    {
+        using var display = new ImportDisplay(progress);
         var alertCount = 0;
         void PrintAlert(object? sender, AlertRaisedEventArgs e)
         {
-            // Thousands of lines would hide the summary. All alerts are stored anyway.
-            if (++alertCount <= MaxAlertsPrinted)
+            // Thousands of lines would hide the summary. All alerts are stored anyway. Interlocked,
+            // because in a concurrent import several threads raise alerts at the same time.
+            if (Interlocked.Increment(ref alertCount) <= MaxAlertsPrinted)
             {
-                Console.WriteLine($"ALERT {e.Alert.StationId} {e.Alert.Timestamp:u} {e.Alert.Reason}");
+                display.WriteLine($"ALERT {e.Alert.StationId} {e.Alert.Timestamp:u} {e.Alert.Reason}");
             }
         }
 
-        Console.WriteLine($"Importing {files.Count} file(s)...");
         publisher.AlertRaised += PrintAlert;
         try
         {
-            return new StationFileImporter(publisher.Accept, publisher.Reject).Import(files);
+            return importer.Import(files, cancellation);
         }
         finally
         {
             publisher.AlertRaised -= PrintAlert; // or the next import would print everything twice
             if (alertCount > MaxAlertsPrinted)
             {
-                Console.WriteLine($"... and {alertCount - MaxAlertsPrinted:N0} more alerts.");
+                display.WriteLine($"... and {alertCount - MaxAlertsPrinted:N0} more alerts.");
+            }
+        }
+    }
+
+    private void LogSummary(IReadOnlyList<FileImportResult> results)
+    {
+        foreach (var result in results)
+        {
+            var counts = $"{Path.GetFileName(result.FilePath)}: {result.LinesRead} lines read, {result.Accepted} accepted, "
+                + $"{result.Rejected} rejected.";
+            if (result.IsComplete)
+            {
+                logger.Info(counts);
+            }
+            else
+            {
+                logger.Error($"{counts} {result.Error}");
             }
         }
     }

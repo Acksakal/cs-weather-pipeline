@@ -21,7 +21,11 @@ internal sealed class SaveArchiveCommand(IStore<ReadingKey, Reading> readings, I
         {
             Directory.CreateDirectory(directory);
         }
-        ReadingArchive.Save(path, readings.GetAll());
+        // A concurrent import stores the stations mixed. Sorted, the same readings always give the
+        // same file, and loading it checks the rules in time order.
+        ReadingArchive.Save(path, readings.GetAll()
+            .OrderBy(reading => reading.StationId, StringComparer.Ordinal)
+            .ThenBy(reading => reading.Timestamp));
 
         Console.WriteLine(
             $"{readings.Count:N0} readings from {stations.Count} station(s) saved to {path} "

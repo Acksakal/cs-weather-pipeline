@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text;
+using WeatherPipeline.App;
 using WeatherPipeline.App.Menu;
 using WeatherPipeline.Core.Alerts;
 using WeatherPipeline.Core.IO;
+using WeatherPipeline.Core.Logging;
 using WeatherPipeline.Core.Models;
 using WeatherPipeline.Core.Storage;
 
@@ -19,27 +21,23 @@ var silence = TimeSpan.FromMinutes(10);
 var publisher = new PipelinePublisher(
     silence, [AlertRules.TemperatureAbove(25), AlertRules.WindAbove(15), AlertRules.SilentLongerThan(silence)]);
 
-// 2. Connect the events.
+using var logFile = LogFile.Open(Defaults.LogPath);
+var logger = new Logger(logFile.Write);
+var log = new PipelineLog(logger);
+
+// 2. Connect the events. The handlers run on the import threads, so they must be thread-safe.
 publisher.ReadingAccepted += (_, e) => stations.TryAdd(new Station(e.Reading.StationId));
 publisher.ReadingAccepted += (_, e) => readings.TryAdd(e.Reading);
 publisher.AlertRaised += (_, e) => alerts.TryAdd(e.Alert);
+publisher.LineRejected += log.LogRejectedLine;
+publisher.StationSilent += log.LogSilentStation;
 
 // 3. Start the menu.
-var reports = new ReportCommands(readings, alerts, importResults);
-var reportMenu = new ConsoleMenu("Reports", "Back",
-[
-    new("Temperature per station", reports.StationTemperatures),
-    new("Highest and lowest temperature per day", reports.DailyTemperatures),
-    new("Windiest readings", reports.WindiestReadings),
-    new("Stations that broke each rule most often", reports.TopRuleBreakers),
-    new("Rejected lines per file", reports.RejectedLines),
-    new("Readings per hour of the day", reports.HourlyReadings),
-]);
 var mainMenu = new ConsoleMenu("Weather Station Data Pipeline", "Exit",
 [
     new("Generate sample data", new GenerateCommand().Run),
-    new("Import station files", new ImportCommand(publisher, readings, importResults).Run),
-    new("Show reports", reportMenu.Run),
+    new("Import station files", new ImportCommand(publisher, readings, importResults, logger).Run),
+    new("Show reports", new ReportCommands(readings, alerts, importResults).CreateMenu().Run),
     new("Show alerts", new ShowAlertsCommand(alerts).Run),
     new("Save archive", new SaveArchiveCommand(readings, stations).Run),
     new("Load archive", new LoadArchiveCommand(publisher, readings).Run),
@@ -51,4 +49,9 @@ try
 catch (InputClosedException)
 {
     // Nobody can type any more, so the app ends as if "Exit" had been chosen.
+}
+catch (Exception e)
+{
+    logger.Error($"The app has a bug and stops: {e}");
+    throw;
 }

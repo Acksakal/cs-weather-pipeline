@@ -29,7 +29,8 @@ public static class StationFileReader
 
     private static IEnumerable<ParseResult> ReadLines(string path)
     {
-        using var reader = Open(path);
+        using var file = Open(path);
+        var reader = new BoundedLineReader(file, StationFileFormat.MaxLineLength);
 
         var header = ReadLine(reader, path) ?? throw new StationFileException(path, $"The file '{path}' is empty: it has no header.");
         
@@ -82,7 +83,7 @@ public static class StationFileReader
     }
 
     // Separate method because C# does not allow "yield return" inside try/catch.
-    private static string? ReadLine(StreamReader reader, string path)
+    private static string? ReadLine(BoundedLineReader reader, string path)
     {
         try
         {

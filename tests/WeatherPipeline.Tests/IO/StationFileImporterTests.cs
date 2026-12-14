@@ -127,6 +127,52 @@ public sealed class StationFileImporterTests : IDisposable
     }
 
     [Fact]
+    public void Import_CancelledPartWay_KeepsWhatWasDoneAndSaysWhatFinished() // FR-U3
+    {
+        using var cancellation = new CancellationTokenSource();
+        var finished = WriteValidFile("A");
+        var interrupted = SampleDataGenerator.Generate(_directory.PathOf("big"), new GeneratorSettings(1, 1_000, 0, seed: 1))[0];
+        var notStarted = WriteValidFile("B");
+        var importer = new StationFileImporter(
+            reading =>
+            {
+                _accepted.Add(reading);
+                if (_accepted.Count == 11) // one from the first file, ten from the second
+                {
+                    cancellation.Cancel();
+                }
+            },
+            _rejected.Add);
+
+        var results = importer.Import([finished, interrupted, notStarted], cancellation.Token);
+
+        Assert.Equal([finished, interrupted, notStarted], results.Select(result => result.FilePath));
+        Assert.Equal([1L, 10L, 0L], results.Select(result => result.LinesRead));
+        Assert.Equal([true, false, false], results.Select(result => result.IsComplete));
+        Assert.All(results.Skip(1), result => Assert.Contains("cancelled", result.Error));
+        Assert.Equal(11, _accepted.Count); // the summary matches what was delivered
+    }
+
+    [Fact]
+    public void Import_CancelledAfterTheLastLine_IsComplete()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var importer = new StationFileImporter(_ => cancellation.Cancel(), _ => { });
+
+        Assert.True(Assert.Single(importer.Import([WriteValidFile("A")], cancellation.Token)).IsComplete);
+    }
+
+    [Fact]
+    public void Import_RejectionSaysWhichFile()
+    {
+        var path = _directory.WriteLines("a.csv", StationFileFormat.Header, "broken");
+
+        CreateImporter().Import([path]);
+
+        Assert.Equal(path, Assert.Single(_rejected).FilePath);
+    }
+
+    [Fact]
     public void Constructor_NullHandler_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => new StationFileImporter(null!, _ => { }));

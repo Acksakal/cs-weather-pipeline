@@ -9,4 +9,7 @@ public static class StationFileFormat
 
     /// <summary>How timestamps are written. The parser also accepts a few other UTC spellings.</summary>
     public const string TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+
+    /// <summary>A normal line has about 50 characters. A longer one than this is rejected.</summary>
+    public const int MaxLineLength = 10_000;
 }

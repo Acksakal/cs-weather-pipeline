@@ -379,4 +379,32 @@ public sealed class PipelinePublisherTests : IDisposable
             ["SilentLongerThan(00:10:00)", "TemperatureAbove(30)", "WindAbove(15)"],
             alerts.GetAll().Select(alert => alert.RuleName).Order());
     }
+
+    // ---- several threads at once ----
+
+    [Fact]
+    public void Accept_OneStationPerThread_EveryCountIsExact()
+    {
+        var limit = TimeSpan.FromMinutes(5);
+        var publisher = new PipelinePublisher(limit, [AlertRules.SilentLongerThan(limit)]);
+        int accepted = 0, silent = 0, alerts = 0;
+        publisher.ReadingAccepted += (_, _) => Interlocked.Increment(ref accepted);
+        publisher.StationSilent += (_, _) => Interlocked.Increment(ref silent);
+        publisher.AlertRaised += (_, _) => Interlocked.Increment(ref alerts);
+        var start = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+
+        ManyThreads.Run(8, thread =>
+        {
+            for (var i = 0; i < 1_000; i++)
+            {
+                // Pairs one minute apart, with ten minutes between the pairs: 499 silences.
+                var time = start.AddMinutes(i / 2 * 11 + i % 2);
+                publisher.Accept(new Reading($"S{thread}", time, 20, 50, 1013, 5));
+            }
+        });
+
+        Assert.Equal(8 * 1_000, accepted);
+        Assert.Equal(8 * 499, silent);
+        Assert.Equal(8 * 499, alerts);
+    }
 }

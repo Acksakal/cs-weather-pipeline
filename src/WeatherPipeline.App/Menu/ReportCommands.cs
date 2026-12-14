@@ -11,21 +11,31 @@ internal sealed class ReportCommands(
     IStore<AlertKey, Alert> alerts,
     IReadOnlyList<FileImportResult> importResults)
 {
-    public void StationTemperatures() => Table.Write(
+    public ConsoleMenu CreateMenu() => new("Reports", "Back",
+    [
+        new("Temperature per station", StationTemperatures),
+        new("Highest and lowest temperature per day", DailyTemperatures),
+        new("Windiest readings", WindiestReadings),
+        new("Stations that broke each rule most often", TopRuleBreakers),
+        new("Rejected lines per file", RejectedLines),
+        new("Readings per hour of the day", HourlyReadings),
+    ]);
+
+    private void StationTemperatures() => Table.Write(
         ["Station", "Average °C", "Minimum °C", "Maximum °C"],
         StationTemperatureReport.Create(readings.GetAll()).Select(row => new[]
         {
             row.StationId, $"{row.AverageC:F1}", $"{row.MinimumC:F1}", $"{row.MaximumC:F1}",
         }));
 
-    public void DailyTemperatures() => Table.Write(
+    private void DailyTemperatures() => Table.Write(
         ["Station", "Day", "Highest °C", "Lowest °C"],
         DailyTemperatureReport.Create(readings.GetAll()).Select(row => new[]
         {
             row.StationId, $"{row.Day:yyyy-MM-dd}", $"{row.HighestC:F1}", $"{row.LowestC:F1}",
         }));
 
-    public void WindiestReadings()
+    private void WindiestReadings()
     {
         var count = Prompt.WholeNumber("How many", 10, 1, 1000);
         Table.Write(
@@ -36,21 +46,21 @@ internal sealed class ReportCommands(
             }));
     }
 
-    public void TopRuleBreakers() => Table.Write(
+    private void TopRuleBreakers() => Table.Write(
         ["Rule", "Station", "Alerts"],
         TopRuleBreakersReport.Create(alerts.GetAll()).Select(row => new[]
         {
             row.RuleName, row.StationId, $"{row.AlertCount:N0}",
         }));
 
-    public void RejectedLines() => Table.Write(
+    private void RejectedLines() => Table.Write(
         ["File", "Problem", "Lines"],
         RejectedLinesReport.Create(importResults).Select(row => new[]
         {
             Path.GetFileName(row.FilePath), $"{row.Kind}", $"{row.Count:N0}",
         }));
 
-    public void HourlyReadings() => Table.Write(
+    private void HourlyReadings() => Table.Write(
         ["Station", "Hour (UTC)", "Readings"],
         HourlyReadingsReport.Create(readings.GetAll()).Select(row => new[]
         {

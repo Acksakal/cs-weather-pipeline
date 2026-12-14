@@ -32,6 +32,12 @@ public static class LineParser
             return Reject(ProblemKind.EmptyLine, "The line is empty.");
         }
 
+        if (line.Length > StationFileFormat.MaxLineLength)
+        {
+            return Reject(
+                ProblemKind.OutOfRange, $"The line is longer than {StationFileFormat.MaxLineLength} characters.");
+        }
+
         var fields = line.Split(StationFileFormat.Separator, StringSplitOptions.TrimEntries);
         if (fields.Length != StationFileFormat.FieldCount)
         {

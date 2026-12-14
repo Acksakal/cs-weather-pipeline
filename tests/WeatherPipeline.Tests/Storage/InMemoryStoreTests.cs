@@ -131,6 +131,31 @@ public class InMemoryStoreTests
         Assert.Throws<ArgumentNullException>(() => CreateStore().Filter(null!));
 
     [Fact]
+    public void TryAdd_SameKeysFromManyThreads_StoresEachKeyOnce()
+    {
+        var store = CreateStore();
+        var added = 0;
+
+        ManyThreads.Run(8, _ =>
+        {
+            for (var i = 0; i < 5_000; i++)
+            {
+                if (store.TryAdd(CreateReading($"S{i}")))
+                {
+                    Interlocked.Increment(ref added);
+                }
+                if (i % 1_000 == 0)
+                {
+                    store.GetAll(); // listing while others add must not fail
+                }
+            }
+        });
+
+        Assert.Equal(5_000, store.Count);
+        Assert.Equal(5_000, added); // exactly one thread succeeded for each key
+    }
+
+    [Fact]
     public void SameStoreType_WorksForStationsReadingsAndAlerts() // FR-S1
     {
         IStore<string, Station> stations = new InMemoryStore<string, Station>(station => station.Id);

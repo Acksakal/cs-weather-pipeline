@@ -5,4 +5,5 @@ internal static class Defaults
 {
     public const string DataDirectory = "data";
     public const string ArchivePath = "data/readings.wpar";
+    public const string LogPath = "data/pipeline.log";
 }

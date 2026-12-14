@@ -24,6 +24,7 @@ A built-in **data generator** creates large sample files (100k lines per station
 WeatherPipeline/
 ├── WeatherPipeline.sln
 ├── README.md                      ← what it does, how to run, design decisions
+├── Directory.Build.props          ← settings for every project: warnings are errors
 ├── data/                          ← generated sample files (git-ignored)
 ├── src/
 │   ├── WeatherPipeline.Core/      ← class library: all the logic, no Console calls
@@ -70,7 +71,23 @@ dotnet run --project src/WeatherPipeline.App
 
 A first tour: choose 1 (generate) and press Enter at every question, then 2 (import) and Enter, then 3 (reports). Enter always accepts the value in square brackets. Generated files go to `data/`, which Git ignores.
 
-Not there yet: the concurrent import, its progress figure, cancelling and the logger (day 6).
+Ctrl+C during an import cancels the import. At the menu it closes the app.
+
+Rejected lines, silent stations and import summaries are logged to `data/pipeline.log`. Each start of the app begins a new log.
+
+### Demo (about 5 minutes)
+
+| Step | Type | Shows |
+|---|---|---|
+| 1 | `1`, Enter, Enter, `1000000`, Enter, Enter | Generating five large files |
+| 2 | `2`, Enter, `3`, then Ctrl+C after about a second | Alerts as they happen, live progress, cancelling; the summary says what finished |
+| 3 | `0`, start again, `1`, then Enter five times | Back to the normal size: five files of 100,000 lines |
+| 4 | `2`, Enter, `1`; then `2`, Enter, `2`; then `2`, Enter, `3` | The three ways to import, with their times. Nothing is stored twice |
+| 5 | `3`, then `1` to `6`, then `0` | Every report |
+| 6 | `4`, Enter | Alerts per rule and the latest ones |
+| 7 | `5`, Enter, then `0` | Saving the archive, then leaving the app |
+| 8 | Start again, `6`, Enter, `3`, `1` | The archive restores the same data |
+| 9 | `0`, `abc`, then `2`, `nope.csv`, Enter | Wrong input shows a message and returns to the menu |
 
 ## Input format
 
@@ -99,7 +116,7 @@ The decimal separator is a point. Spaces around a field are ignored. There is no
 | `WrongFieldCount` | Not exactly six fields |
 | `EmptyField` | A field is empty or only whitespace |
 | `InvalidFormat` | A number or date cannot be parsed, or the time is not UTC |
-| `OutOfRange` | A value is outside its valid range, or the id is too long |
+| `OutOfRange` | A value is outside its valid range, the id is too long, or the line is longer than 10,000 characters |
 | `EmptyLine` | The line is empty or only whitespace |
 | `StationMismatch` | The id is not the file's station |
 
@@ -135,7 +152,7 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **Missing key: `TryGet` and `Remove` return `false`.** Not finding something is a normal outcome.
 - **Storage is given a function that extracts the key.** One generic type serves every model, and models need no storage interface.
 - **Listing and filtering return copies,** so callers cannot alter the store's collection, and the store can change while they loop.
-- **The store is not thread-safe yet.** Concurrent import (day 6) must address this.
+- **The store is safe to use from several threads** (since day 6, see there).
 
 ### Day 2: generator, parsing and errors
 
@@ -181,7 +198,7 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **`StationSilent` and the silent-station rule both exist.** The event is a happening the pipeline always announces (FR-E1), with its own threshold. The rule is optional, has its own limit, and produces a stored `Alert` that reports can count.
 - **Order of events for one reading:** `ReadingAccepted`, then `StationSilent` if there was a gap, then one `AlertRaised` per broken rule, in rule order.
 - **If a handler or a rule throws, the import stops and the exception is not hidden.** This follows the Day 2 policy: bad data is expected and handled, but an exception from our own code is a bug. Swallowing it would leave a store or a log silently incomplete. The publisher saves the station's last reading before raising any event, so its own state is still correct after an exception.
-- **The publisher is not thread-safe yet,** like the store. Concurrent import (day 6) must address this.
+- **The publisher is safe to use from several threads** (since day 6, see there).
 
 ### Day 5: reports
 
@@ -206,7 +223,21 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **Rejected lines are counted from the import summaries,** which already hold the counts, so the rejected lines need not be kept in memory. If one path was imported twice, its counts are added.
 - **No data gives an empty list** (FR-R7). `Average`, `Min` and `Max` throw on an empty sequence, but they only run inside a group, and a group always has at least one item.
 
-### Console app (first version)
+### Day 6: concurrent import and logging
+
+- **Each file is imported by one thread, and different files run at the same time.** The readings of a file stay in order, which the silence rule needs. Splitting one file would need its line numbers and its station to be known in advance.
+- **Two versions share everything except how the work is started.** `ThreadImporter` creates up to 32 threads, and each takes the next file until none are left. `PoolImporter` gives every file to the thread pool. Both are a `ConcurrentImporter`, and both run the same test class.
+- **A lock protects data only while it is being used.** The store locks around each dictionary call. The publisher locks only to swap a station's last reading. Rules and event handlers run outside the lock, so a slow handler does not hold up the other threads.
+- **Handlers must therefore be thread-safe.** In a concurrent import they run on the import threads, several at once. The stores and the logger are, and the alert counter uses `Interlocked`.
+- **Progress uses `Interlocked.Increment`.** `lines++` is three steps (read, add, write). Two threads could read the same number and one line would be lost. `Interlocked` does it in one step, so the final figure is exact. The console reads the figure ten times a second on a timer, so showing it does not slow down the import.
+- **A cancelled import reports every file:** finished, stopped part-way (with its counts so far), or not started. Each thread checks between two lines, so each file stops after at most one more line.
+- **A bug on an import thread reaches the caller.** An exception that leaves a thread ends the whole process. It is caught, the other files are stopped, and it is thrown again where `Import` was called. This is the Day 2 policy again: bad lines are logged and skipped, an unusable file stops only itself, and only a bug stops the whole run.
+- **Same results as one at a time, if each station has one file,** as the input format says. If two files held the same station and time with different values, the first to arrive would win, and that can differ between runs.
+- **Archives are sorted by station and time before saving,** so the same readings always give the same file, whichever way they were imported.
+- **The logger gets a function that says where entries go** (FR-L3). The app passes a file, tests pass a list. It calls that function for one entry at a time, so the function need not be thread-safe. The clock can be replaced too, so a test knows the exact time.
+- **If the log file cannot be opened, the app says so and runs without one.** A log is useful, but not worth refusing to start.
+
+### Day 7: console app and robustness
 
 - **`Program.cs` does three things:** it creates the objects, connects the events and starts the menu. Everything the user sees is in `Menu/`, one file per command.
 - **A menu item is a title and an `Action`.** `ConsoleMenu.Run` is itself an `Action`, so the report menu is just another item of the main menu.
@@ -214,6 +245,12 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **The import command subscribes to `AlertRaised` only while it runs,** to print alerts as they happen. It prints the first 10 and counts the rest, because thousands of lines would hide the summary. All alerts are stored.
 - **Loading an archive adds to the stored readings; it does not replace them.** Readings already stored are skipped, so nothing is lost or doubled. The archive holds only readings, so they go through the publisher like an import, and the alerts are found again. Rejected lines are not in the archive, so that report covers only files imported since the app started.
 - **The culture is set to invariant once, at the start,** so numbers look the same on every machine and match the input files.
+- **Cancelling uses a `CancellationToken`, checked before every line.** The import stops between two lines, so a reading is either fully handled or not at all. Ctrl+C only sets the token. Killing the work instead could leave a reading half-stored.
+- **A cancelled import returns its results; it does not throw.** The user asked for it, so it is not an error, and an exception would lose the summary. Every file has a result: finished, cancelled part-way with its counts so far, or cancelled before it started. Readings already stored are kept, and importing again adds only the missing ones.
+- **A line is cut at 10,000 characters and rejected.** `StreamReader.ReadLine` would load a huge file without line breaks as one line and run out of memory. `BoundedLineReader` skips the rest of such a line, and the import goes on (NFR-8).
+- **Device names such as `con` and `nul` are refused as paths.** On Windows `con` is the keyboard, so importing it would wait for ever.
+- **Warnings are errors in every project,** set once in `Directory.Build.props`. NuGet's security messages stay warnings, because they depend on the network and the date, and would break a build whose code did not change.
+- **A test checks that Core does not use the console** (NFR-1), by looking at the assemblies Core was compiled against.
 
 ## Measured numbers
 
@@ -237,7 +274,33 @@ Ten times the data uses the same memory: the reader's buffer and the first 100 l
 
 The text includes the broken lines, which are not archived. Per valid reading, the archive takes 41 bytes and a text line about 48.
 
-**Sequential import (for NFR-7):** 5 × 100,000 lines into the in-memory store in 0.89 s.
+**Import times (FR-C6, NFR-7).** 5 × 100,000 lines, 10% broken, Release build, 32 logical processors. Median of 5 runs, with the fastest and slowest in brackets. "Full import" includes storing the readings, the rules and the alerts. Run it with `dotnet test -c Release --filter "FullyQualifiedName~ImportTimingTests" --logger "console;verbosity=detailed"`, and set the environment variable `DOTNET_gcServer=1` for the last column.
+
+| Version | Reading and parsing only | Full import, normal GC | Full import, server GC (used by the app) |
+|---|---|---|---|
+| One file at a time | 315 ms (313 to 323) | 535 ms (524 to 562) | 468 ms (454 to 483) |
+| Dedicated threads | 81 ms (78 to 85) | 360 ms (345 to 384) | 232 ms (204 to 246) |
+| Thread pool | 83 ms (81 to 87) | 358 ms (343 to 361) | 227 ms (206 to 230) |
+
+- **Both concurrent versions are about twice as fast as one at a time,** and far below the limit of 10 s.
+- **Threads and pool are equally fast here.** The differences are smaller than those between two runs of the same version. The pool saves the cost of creating threads, but that is well under a millisecond each, and here there are only five, each with a lot of work. The pool would win with thousands of tiny jobs. It is the default because it also limits itself to what the machine can handle.
+- **Why not five times as fast with five files?** Reading and parsing alone is almost four times as fast. Storing is the rest: all threads share one store, and they all stop during a garbage collection. The collector has much to do, because 450,000 readings are created and kept.
+- **What that measurement changed.** The store first used a `ConcurrentDictionary`. It makes an extra object per item, and a full import took about 500 ms, more than half of it in garbage collection. A lock around a normal `Dictionary` was faster. The app also uses the server garbage collector, whose stops are much shorter. It may use more memory in exchange.
+
+**Cancelling (FR-C5):** with 5 × 100,000 lines, both versions stopped less than 5 ms after cancelling. In the app, with 5 × 1,000,000 lines, the summary was on the screen 24 ms after Ctrl+C. The limit is 1 s.
+
+## Status
+
+| Check | State |
+|---|---|
+| Build with warnings as errors: 0 warnings, 0 errors | Done |
+| All tests pass, 5 runs in a row | Done |
+| Every requirement has a test or a demo step | Done |
+| A 10%-broken file imports to the end with a correct summary | Done |
+| Archive round trip gives identical data | Done |
+| Concurrent import counts are exact on 20 repeated runs | Done, for both versions |
+| Cancelling stops within 1 second and leaves consistent data | Done |
+| Core has no reference to the console; `Main` fits on one screen | Done |
 
 ## Delivery plan (7 days)
 
@@ -253,6 +316,6 @@ The text includes the broken lines, which are not archived. Per valid reading, t
 
 ### Future work
 
-- Replace `Thread.Sleep`-style waits with async.
-- Benchmark the dedicated-thread version against the pool version and publish the results here.
+- Read files with async methods, so that waiting for the disk does not occupy a thread.
+- Save a report to a text file (optional in the requirements).
 - Add continuous integration.
