@@ -58,6 +58,20 @@ WeatherPipeline/
 
 **Checklist when "it can't find my class":** Is the file in a project that's compiled? Is there a project reference? Is the type `public`? Is there a matching `using`?
 
+## Build, run and test
+
+Needs the .NET 10 SDK. From the repository folder:
+
+```
+dotnet build
+dotnet test
+dotnet run --project src/WeatherPipeline.App
+```
+
+A first tour: choose 1 (generate) and press Enter at every question, then 2 (import) and Enter, then 3 (reports). Enter always accepts the value in square brackets. Generated files go to `data/`, which Git ignores.
+
+Not there yet: the concurrent import, its progress figure, cancelling and the logger (day 6).
+
 ## Input format
 
 One UTF-8 text file per station. The first line is exactly this header, followed by one reading per line:
@@ -168,6 +182,38 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **Order of events for one reading:** `ReadingAccepted`, then `StationSilent` if there was a gap, then one `AlertRaised` per broken rule, in rule order.
 - **If a handler or a rule throws, the import stops and the exception is not hidden.** This follows the Day 2 policy: bad data is expected and handled, but an exception from our own code is a bug. Swallowing it would leave a store or a log silently incomplete. The publisher saves the station's last reading before raising any event, so its own state is still correct after an exception.
 - **The publisher is not thread-safe yet,** like the store. Concurrent import (day 6) must address this.
+
+### Day 5: reports
+
+| Report | Built from | Rows |
+|---|---|---|
+| `StationTemperatureReport` (FR-R1) | readings | Average, minimum and maximum temperature per station |
+| `DailyTemperatureReport` (FR-R2) | readings | Highest and lowest temperature per station per day |
+| `WindiestReadingsReport` (FR-R3) | readings, N | The N readings with the most wind, across all stations |
+| `TopRuleBreakersReport` (FR-R4) | alerts | Per rule, the station or stations that broke it most often |
+| `RejectedLinesReport` (FR-R5) | import summaries | Rejected lines per file and kind of problem |
+| `HourlyReadingsReport` (FR-R6) | readings | Number of readings per station per hour of the day |
+
+- **A report is one static method that takes items and returns rows.** It has no state, so it needs no object. It takes an `IEnumerable<T>` rather than the store, so a test can pass a small array.
+- **Reports return data, not text.** Text would force tests to compare formatted strings and would decide number formats inside Core. The console app will turn rows into text.
+- **The result is a finished list, not a running query.** A LINQ query runs again each time it is looped over, so its answer could change after the report was made.
+- **The order of rows is always defined.** The store promises no order, so each report sorts its own rows. Ids are compared by character code (`StringComparer.Ordinal`), so the order is the same on every machine.
+- **The average does not depend on the order of readings.** Adding `double`s in another order can change the last digit, so temperatures are sorted before they are added. A concurrent import (FR-C4) can then be compared exactly. The price is one sort per station.
+- **Days and hours are UTC,** like the timestamps.
+- **Top N: equal winds are ordered by time, then station.** The list never has more than N rows, so a tie at the end is cut. An N larger than the data returns everything. An N below 1 is a bug in the caller and throws; the console app checks what the user types.
+- **Ties for a rule: every tied station gets a row.** Picking one would be arbitrary and would hide the others. A rule that nobody broke has no row, because the report sees only alerts.
+- **Zeros are shown** for kinds of problem and for hours, because "no readings at 03:00" is information. A day without readings has no row: it has no highest or lowest temperature.
+- **Rejected lines are counted from the import summaries,** which already hold the counts, so the rejected lines need not be kept in memory. If one path was imported twice, its counts are added.
+- **No data gives an empty list** (FR-R7). `Average`, `Min` and `Max` throw on an empty sequence, but they only run inside a group, and a group always has at least one item.
+
+### Console app (first version)
+
+- **`Program.cs` does three things:** it creates the objects, connects the events and starts the menu. Everything the user sees is in `Menu/`, one file per command.
+- **A menu item is a title and an `Action`.** `ConsoleMenu.Run` is itself an `Action`, so the report menu is just another item of the main menu.
+- **Wrong input throws `UserInputException`, and only the menu catches it.** It shows the message and returns to the menu (FR-U2). Commands stay a straight list of steps. File errors (`ArchiveException`, `IOException`, `UnauthorizedAccessException`) are handled in the same place. Any other exception is a bug and is not hidden, as in Core.
+- **The import command subscribes to `AlertRaised` only while it runs,** to print alerts as they happen. It prints the first 10 and counts the rest, because thousands of lines would hide the summary. All alerts are stored.
+- **Loading an archive adds to the stored readings; it does not replace them.** Readings already stored are skipped, so nothing is lost or doubled. The archive holds only readings, so they go through the publisher like an import, and the alerts are found again. Rejected lines are not in the archive, so that report covers only files imported since the app started.
+- **The culture is set to invariant once, at the start,** so numbers look the same on every machine and match the input files.
 
 ## Measured numbers
 
