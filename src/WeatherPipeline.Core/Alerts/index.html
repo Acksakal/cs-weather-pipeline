@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alerts: why the API looks the way it does</title>
+<style>
+:root{
+  --bg:#141413; --panel:#1d1c1a; --panel2:#252421; --inset:#2c2a26; --ink:#ece9e2; --soft:#cfc9be; --mute:#9c978d; --line:#3a3833;
+  --accent:#d6b25e; --blue:#7dd3fc; --green:#86efac; --pink:#f9a8d4; --red:#fca5a5; --violet:#c4b5fd; --orange:#fdba74;
+  --mono:ui-monospace,'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace; --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);color-scheme:dark}
+#progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);width:0;z-index:50;transition:width .1s}
+main{max-width:960px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px}
+h2{font-size:23px;margin:54px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+h2 .n{font:700 12.5px var(--mono);color:var(--accent);display:block;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+h3{font-size:16.5px;margin:22px 0 6px;color:#f3e7c9}
+p{margin:10px 0}
+.lede{color:var(--soft);font-size:17px}
+.tldr{font-size:17px;color:#f3e7c9;border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:10px 0 14px}
+code{font-family:var(--mono);font-size:.86em;background:var(--inset);padding:1px 5px;border-radius:4px}
+pre{background:#0f0e0d;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono);color:var(--soft);margin:12px 0}
+pre .k{color:#c4b5fd}pre .t{color:#7dd3fc}pre .s{color:#86efac}pre .c{color:#7c776d;font-style:italic}
+pre .add{background:rgba(134,239,172,.13);display:block;margin:0 -14px;padding:0 14px;border-left:3px solid var(--green)}
+pre .edit{background:rgba(252,165,165,.13);display:block;margin:0 -14px;padding:0 14px;border-left:3px solid var(--red)}
+dfn{font-style:normal;border-bottom:1.5px dotted var(--accent);cursor:help}
+.note{font-size:14px;color:var(--mute)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 14px;text-decoration:none;color:var(--ink);transition:border-color .2s,transform .2s;display:block}
+.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.card b{display:block;font-size:14.5px;color:#f3e7c9}
+.card span{font-size:13.5px;color:var(--soft);line-height:1.45;display:block;margin-top:3px}
+.card i{font:700 11px var(--mono);color:var(--accent);font-style:normal}
+.box{border-radius:12px;padding:12px 16px;margin:16px 0;border:1px solid var(--line);background:var(--panel)}
+.box h4{margin:0 0 6px;font:700 12px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.box p:first-of-type{margin-top:0}.box p:last-child{margin-bottom:0}
+.box.free{border-left:4px solid var(--green)} .box.free h4{color:var(--green)}
+.box.interview{border-left:4px solid var(--accent);background:#221f17} .box.interview h4{color:var(--accent)}
+.box.warn{border-left:4px solid var(--red)} .box.warn h4{color:var(--red)}
+.box ul{margin:4px 0;padding-left:20px}
+details.more{margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+details.more>summary{cursor:pointer;font-weight:600;color:var(--soft);list-style:none}
+details.more>summary::before{content:"▸ ";color:var(--accent)}
+details.more[open]>summary::before{content:"▾ "}
+details.more[open]>summary{margin-bottom:6px}
+figure{margin:18px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:13.5px;color:var(--mute);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{font:600 12px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.yes{color:var(--green)}.no{color:var(--red)}.meh{color:var(--orange)}
+button.b{font:600 13.5px var(--sans);border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.b.primary{background:var(--accent);color:#1c1917;border-color:var(--accent)}
+button.b:disabled{opacity:.4;cursor:default}
+.play{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0}
+.play h5{margin:0 0 8px;font:700 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two>div{min-width:0}
+@media(max-width:820px){.two{grid-template-columns:1fr}}
+.badge{display:inline-block;font:700 11.5px var(--mono);padding:2px 8px;border-radius:5px;margin-top:4px;transition:all .4s}
+.badge.bad{background:#3a1717;color:var(--red)}.badge.good{background:#13301d;color:var(--green)}.badge.idle{background:var(--inset);color:var(--mute)}
+input[type=number]{width:72px;background:var(--inset);border:1px solid var(--line);color:var(--ink);border-radius:5px;padding:3px 6px;font:13px var(--mono)}
+input[type=range]{accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent)}
+label{font-size:14px;color:var(--soft)}
+
+/* closure builder */
+.closures{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;min-height:20px}
+.clo{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:12.5px/1.5 var(--mono);min-width:200px;animation:pop .35s}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.clo .nm{color:#f3e7c9;font-weight:700}
+.clo .cap{color:var(--green)}
+.clo .res{margin-top:4px}
+.clo.dup{border-color:var(--red)}
+/* allocation race */
+.race{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+@media(max-width:820px){.race{grid-template-columns:1fr}}
+.lane{background:#0f0e0d;border-radius:10px;padding:10px 12px}
+.lane b{font:700 13px var(--mono)}
+.lane .num{font:700 26px var(--mono);margin:4px 0}
+.lane .bar{height:10px;border-radius:5px;background:var(--inset);overflow:hidden}
+.lane .bar i{display:block;height:100%;width:0;transition:width 1s ease-out}
+/* fan-out */
+#fan svg{width:100%;height:auto}
+.dot{transition:cx .55s ease-in-out,cy .55s ease-in-out,opacity .3s}
+/* simulator */
+.sim{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:18px 0}
+.simtop{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:820px){.simtop,.simbottom{grid-template-columns:1fr!important}}
+.sim h5{margin:0 0 6px;font:700 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.ruleset label{display:flex;align-items:center;gap:8px;font:13px var(--mono);margin:4px 0}
+.feed{font:12.5px var(--mono);border-collapse:collapse;width:100%;margin:0}
+.feed td,.feed th{padding:3px 6px;border-bottom:1px solid #2c2a26}
+.feed tr.done td{color:#6f6a62}.feed tr.next td{background:#2b2618;color:var(--ink)}.feed tr.rej td{font-style:italic}
+.simbottom{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+.log{background:#0f0e0d;border-radius:10px;padding:8px 10px;font:12.5px/1.6 var(--mono);height:280px;overflow-y:auto}
+.log .ev{font-weight:700}
+.log .ReadingAccepted{color:var(--green)}.log .LineRejected{color:var(--orange)}.log .StationSilent{color:var(--violet)}.log .AlertRaised{color:var(--pink)}
+.log .boom{color:var(--red);font-weight:700}.log .sep{color:#57534e}
+.state{background:#0f0e0d;border-radius:10px;padding:8px 10px;font:12.5px/1.6 var(--mono);color:var(--soft)}
+.state b{color:var(--ink)}.state .lbl{color:var(--mute)}
+.chg{animation:flash 1.2s}
+@keyframes flash{from{background:rgba(214,178,94,.35)}to{background:transparent}}
+/* quiz */
+.quiz .qq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+.quiz .qq p{margin:0 0 8px;font-weight:600}
+.quiz .opts{display:flex;flex-direction:column;gap:6px}
+.quiz button{text-align:left;font:14px var(--sans);border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:7px 11px;cursor:pointer}
+.quiz button.right{border-color:var(--green);background:#13301d}
+.quiz button.wrong{border-color:var(--red);background:#3a1717}
+.quiz .why{font-size:14px;color:var(--soft);margin-top:8px;display:none}
+.quiz .qq.answered .why{display:block}
+#score{font:700 14px var(--mono);color:var(--accent)}
+.qa{border-top:1px solid var(--line);padding:10px 0}.qa:first-child{border-top:0}
+.qa .q{font-weight:650;color:#f3e7c9}.qa .a{color:var(--soft);margin-top:3px}
+#tip{position:fixed;z-index:100;max-width:340px;background:#fbf7ec;color:#1d1c1a;border:2px solid #1d1c1a;border-radius:8px;padding:7px 10px;font:13.5px/1.45 var(--sans);box-shadow:3px 3px 0 rgba(0,0,0,.5);pointer-events:none;display:none}
+#tip b{display:block}#tip code{background:#ece4cf;color:#1d1c1a}
+footer{margin-top:60px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px}
+footer a{color:var(--soft)}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<main>
+
+<h1>Alerts, explained by the person who designed them</h1>
+<p class="lede">Each section starts with a one-line takeaway and something to play with. The longer reasoning sits in "Architect's notes" panels; open the ones you're curious about.</p>
+<p class="note">Based on the files you sent: the alert classes, <code>Reading</code>, <code>Alert</code>, <code>Rejection</code>, <code>StationFileImporter</code>, <code>LineParser</code>, <code>ParseResult</code> and requirements FR-E1–E4. Not seen: <code>Guard</code>, <code>ReadingLimits</code>'s values, <code>StationFileFormat</code>, <code>AlertKey</code>, <code>StationFileReader</code>, <code>FileImportResult</code>. There's no <code>Program.cs</code> yet, so for now the pieces are wired together only in tests. Dotted words show a definition on hover.</p>
+
+<h3>The 60-second version</h3>
+<div class="cards">
+  <a class="card" href="#s2"><i>1</i><b>Rules are values</b><span>A rule is a function in a list. New rule = new list item, the publisher is untouched.</span></a>
+  <a class="card" href="#s4"><i>2</i><b>Factories remember settings</b><span><code>WindAbove(15)</code> returns a lambda that captured 15: a closure.</span></a>
+  <a class="card" href="#s5"><i>3</i><b>A tiny struct per reading</b><span><code>RuleContext</code> bundles the inputs, so rules don't break when inputs grow, and allocates nothing.</span></a>
+  <a class="card" href="#s6"><i>4</i><b>Announce, don't call</b><span>Four events; the publisher never knows who listens.</span></a>
+  <a class="card" href="#s9"><i>5</i><b>Validate early, fail loud</b><span>Bad configuration crashes at startup; a buggy handler stops the import, but state stays right.</span></a>
+  <a class="card" href="#s7"><i>6</i><b>Bounded memory</b><span>Only the latest reading per station is kept: memory follows stations, not data volume.</span></a>
+</div>
+
+<h3>What the requirements ask, and where the design answers</h3>
+<table>
+<tr><th>Requirement</th><th>Accepted when</th><th>Answered by</th></tr>
+<tr><td><b>FR-E1</b> announce at least: reading accepted, line rejected, station silent longer than a threshold</td><td>a test subscribes to each and receives it</td><td><code>ReadingAccepted</code>, <code>LineRejected</code>, <code>StationSilent</code> (<code>AlertRaised</code> is a fourth, for rules) · <a href="#s6">section 5</a></td></tr>
+<tr><td><b>FR-E2</b> any number of handlers subscribe and unsubscribe at run time</td><td>an unsubscribed handler receives nothing more</td><td>C# <code>event</code>: <code>+=</code> / <code>-=</code> · <a href="#s6">section 5</a></td></tr>
+<tr><td><b>FR-E3</b> rules come from outside; a new rule needs no publisher change</td><td>three rules exist; a test adds a fourth without editing the publisher</td><td>rules as values in the constructor; <code>AlertRules</code> has the three · <a href="#s2">section 2</a></td></tr>
+<tr><td><b>FR-E4</b> rule limits are configurable</td><td>a test runs the same rule with two limits</td><td>factory parameters captured by closures · <a href="#s4">section 3</a></td></tr>
+</table>
+
+<!-- ================================================================= -->
+<h2 id="s1"><span class="n">1 · Big picture</span>The job, in one picture</h2>
+<p class="tldr">The importer hands me readings and rejections; I check rules and announce what happened. Rules come in, events go out, and I know neither side's details.</p>
+<figure>
+<svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,sans-serif">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9c978d"/></marker></defs>
+  <rect x="300" y="12" width="300" height="62" rx="10" fill="#252421" stroke="#d6b25e"/>
+  <text x="450" y="36" fill="#f3e7c9" font-size="14" text-anchor="middle" font-weight="600">AlertRules (factories)</text>
+  <text x="450" y="58" fill="#cfc9be" font-size="12" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">TemperatureAbove(0) · WindAbove(15) · …</text>
+  <line x1="450" y1="74" x2="450" y2="112" stroke="#9c978d" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="458" y="98" fill="#9c978d" font-size="11.5">IEnumerable&lt;AlertRule&gt; → constructor</text>
+  <rect x="14" y="140" width="190" height="110" rx="10" fill="#252421" stroke="#9c978d"/>
+  <text x="109" y="170" fill="#ece9e2" font-size="13" text-anchor="middle" font-weight="600" font-family="ui-monospace,Consolas,monospace">StationFileImporter</text>
+  <text x="109" y="192" fill="#9c978d" font-size="11.5" text-anchor="middle">reads each file line by line</text>
+  <text x="109" y="210" fill="#9c978d" font-size="11.5" text-anchor="middle">(StationFileReader → LineParser)</text>
+  <line x1="204" y1="175" x2="290" y2="175" stroke="#86efac" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="210" y="166" fill="#86efac" font-size="10.5" font-family="ui-monospace,Consolas,monospace">Accept</text>
+  <line x1="204" y1="220" x2="290" y2="220" stroke="#fdba74" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="210" y="240" fill="#fdba74" font-size="10.5" font-family="ui-monospace,Consolas,monospace">Reject</text>
+  <rect x="292" y="116" width="316" height="160" rx="12" fill="#1d1c1a" stroke="#d6b25e" stroke-width="2"/>
+  <text x="450" y="142" fill="#f3e7c9" font-size="15" text-anchor="middle" font-weight="700">PipelinePublisher</text>
+  <rect x="308" y="156" width="284" height="44" rx="7" fill="#2c2a26"/>
+  <text x="318" y="175" fill="#cfc9be" font-size="11.5" font-family="ui-monospace,Consolas,monospace">_rules : IReadOnlyList&lt;AlertRule&gt;</text>
+  <text x="318" y="192" fill="#9c978d" font-size="11">checked in order, for every reading</text>
+  <rect x="308" y="208" width="284" height="56" rx="7" fill="#2c2a26"/>
+  <text x="318" y="227" fill="#cfc9be" font-size="11.5" font-family="ui-monospace,Consolas,monospace">_lastReadings : Dictionary&lt;string, Reading&gt;</text>
+  <text x="318" y="244" fill="#9c978d" font-size="11">one entry per station:</text>
+  <text x="318" y="258" fill="#9c978d" font-size="11">memory grows with stations, not readings</text>
+  <g font-family="ui-monospace,Consolas,monospace" font-size="10.5">
+    <line x1="608" y1="140" x2="728" y2="128" stroke="#86efac" stroke-width="1.5" marker-end="url(#ar)"/><text x="614" y="126" fill="#86efac">ReadingAccepted</text>
+    <line x1="608" y1="180" x2="728" y2="176" stroke="#fdba74" stroke-width="1.5" marker-end="url(#ar)"/><text x="614" y="172" fill="#fdba74">LineRejected</text>
+    <line x1="608" y1="220" x2="728" y2="222" stroke="#c4b5fd" stroke-width="1.5" marker-end="url(#ar)"/><text x="614" y="214" fill="#c4b5fd">StationSilent</text>
+    <line x1="608" y1="258" x2="728" y2="268" stroke="#f9a8d4" stroke-width="1.5" marker-end="url(#ar)"/><text x="614" y="280" fill="#f9a8d4">AlertRaised</text>
+  </g>
+  <rect x="730" y="100" width="160" height="190" rx="10" fill="#252421" stroke="#57534e" stroke-dasharray="5 4"/>
+  <text x="810" y="124" fill="#ece9e2" font-size="13" text-anchor="middle" font-weight="600">Subscribers</text>
+  <text x="810" y="140" fill="#9c978d" font-size="11" text-anchor="middle">(examples)</text>
+  <text x="810" y="166" fill="#cfc9be" font-size="12.5" text-anchor="middle">console printer</text>
+  <text x="810" y="190" fill="#cfc9be" font-size="12.5" text-anchor="middle">alert log / file</text>
+  <text x="810" y="214" fill="#cfc9be" font-size="12.5" text-anchor="middle">statistics</text>
+  <text x="810" y="238" fill="#cfc9be" font-size="12.5" text-anchor="middle">unit tests</text>
+  <text x="810" y="264" fill="#9c978d" font-size="10.5" text-anchor="middle">the publisher knows</text>
+  <text x="810" y="278" fill="#9c978d" font-size="10.5" text-anchor="middle">none of them</text>
+  <text x="450" y="320" fill="#9c978d" font-size="12" text-anchor="middle">Dependencies point inward: importer and subscribers know the publisher's small surface;</text>
+  <text x="450" y="338" fill="#9c978d" font-size="12" text-anchor="middle">the publisher knows only rules (as values) and its own events.</text>
+</svg>
+<figcaption>The dashed box shows example subscribers. There's no <code>Program.cs</code> yet, so for now only tests subscribe.</figcaption>
+</figure>
+<details class="more"><summary>Architect's notes: the three forces behind every decision</summary>
+<ol>
+  <li><b>Rules will change.</b> Today temperature and wind; tomorrow humidity or "pressure dropped fast". Adding one mustn't mean editing the publisher (the code comment calls this FR-E3).</li>
+  <li><b>Several unrelated parts want to know</b>: a console printer, an alert log, statistics, tests. The publisher shouldn't know any of them.</li>
+  <li><b>Readings stream in</b>, possibly millions, so memory must not grow with their number.</li>
+</ol></details>
+<div class="box interview"><h4>In an interview</h4>
+<p>"It's an event-driven pipeline stage. Rules are injected as <dfn data-t="strategy">strategies</dfn>, so the stage is <dfn data-t="ocp">open for extension, closed for modification</dfn>. Outcomes are published as events (<dfn data-t="observer">observer</dfn>), so producers and consumers don't know each other. State is bounded per key."</p></div>
+
+<!-- ================================================================= -->
+<h2 id="s2"><span class="n">2 · Decision</span>Rules are values, not if-statements</h2>
+<p class="tldr">The thing that changes most (the check) became a value: a <code>Func&lt;RuleContext, string?&gt;</code>. Adding a rule adds a value; nothing else is edited.</p>
+<div class="play"><h5>Try it: add a humidity rule</h5>
+<div class="row"><button class="b primary" id="addRuleBtn">Add a humidity rule</button><span class="note">FR-E3's acceptance test, literally: a fourth rule without editing the publisher.</span></div>
+<div class="two" style="margin-top:8px">
+  <div><b style="font-size:14px">Design A · if-chain inside the publisher</b>
+<pre id="paneA"><span class="c">// PipelinePublisher.cs</span>
+<span class="k">void</span> Check(<span class="t">Reading</span> r)
+{
+    <span class="k">if</span> (r.TemperatureC &gt; 0)  Raise(<span class="s">"TemperatureAbove"</span>, …);
+    <span class="k">if</span> (r.WindSpeedMs &gt; 15)  Raise(<span class="s">"WindAbove"</span>, …);
+<span id="aNew" style="display:none" class="edit">    <span class="k">if</span> (r.HumidityPct &gt; 95)  Raise(<span class="s">"HumidityAbove"</span>, …);
+</span>}</pre>
+<span class="badge idle" id="aBadge">PipelinePublisher.cs: unchanged</span></div>
+  <div><b style="font-size:14px">Design B · rules as values (this code)</b>
+<pre id="paneB"><span class="c">// a test for FR-E3 (there's no Program.cs yet)</span>
+<span class="k">var</span> publisher = <span class="k">new</span> <span class="t">PipelinePublisher</span>(<span class="t">TimeSpan</span>.FromHours(3),
+[
+    <span class="t">AlertRules</span>.TemperatureAbove(0),
+    <span class="t">AlertRules</span>.WindAbove(15),
+    <span class="t">AlertRules</span>.SilentLongerThan(<span class="t">TimeSpan</span>.FromHours(4)),
+<span id="bNew" style="display:none" class="add">    <span class="k">new</span> <span class="t">AlertRule</span>(<span class="s">"HumidityAbove(95)"</span>,
+        c =&gt; c.Current.HumidityPct &gt; 95 ? <span class="s">"Humidity is above 95 %."</span> : <span class="k">null</span>),
+</span>]);</pre>
+<span class="badge idle" id="bBadge">PipelinePublisher.cs: unchanged</span></div>
+</div></div>
+<table>
+<tr><th></th><th>if-chain</th><th>interface + class per rule</th><th><b>delegate + name</b> (chosen)</th></tr>
+<tr><td>New rule changes the publisher</td><td class="no">yes</td><td class="yes">no</td><td class="yes">no</td></tr>
+<tr><td>Cost of one rule</td><td class="yes">one line</td><td class="meh">a class</td><td class="yes">one <dfn data-t="lambda">lambda</dfn></td></tr>
+<tr><td>Rule carries its own settings</td><td class="no">hard-coded</td><td class="yes">fields</td><td class="yes">captured variables (<dfn data-t="closure">closure</dfn>)</td></tr>
+<tr><td>Several methods / own lifecycle</td><td>—</td><td class="yes">natural</td><td class="meh">awkward</td></tr>
+</table>
+<details class="more"><summary>Architect's notes: why a function, and when I'd switch to an interface</summary>
+<p>I asked the question behind most extensible designs: <b>what varies?</b> The check: "given a reading (and its predecessor), is something wrong, and why?" That's one input and one output, so a <dfn data-t="delegate">delegate</dfn> (<dfn data-t="func">Func</dfn>) is the right size. It's your <code>typedef</code> analogy, with type safety and captured data.</p>
+<p>The rule of thumb: <b>one operation and no lifecycle → delegate; several related operations or state → interface.</b> If rules later need "evaluate", "describe" and "reset", I'd introduce <code>IAlertRule</code>.</p>
+<p>A delegate has no name, though, and every alert must say which rule broke. So <code>AlertRule</code> keeps a <code>Name</code> beside the function and builds the <code>Alert</code> itself. Rule authors write only "why is this bad?", and no rule can forget the station or the name.</p>
+<p><b>Why names must be unique:</b> <code>Alert.Key</code> is <code>new AlertKey(StationId, Timestamp, RuleName)</code>, "identifies this alert in storage". Two rules with one name, both broken by the same reading, would produce two alerts with the same key. That's why the publisher's constructor rejects duplicate names up front.</p>
+<p><b>Why <code>Alert</code> stores <code>RuleName</code>, not the rule object:</b> its own comment says "an alert only records what happened". An alert is data, to be stored and compared; the rule is behaviour. Keeping a string keeps alerts free of delegates.</p>
+<p><b>Why <code>Evaluate</code> treats a blank reason as "not broken":</b> <code>Alert</code>'s constructor runs <code>Guard.NotBlank(reason, …)</code>. Without the <code>IsNullOrWhiteSpace</code> check in <code>Evaluate</code>, a rule returning <code>""</code> would make the <code>Alert</code> constructor throw in the middle of an import.</p>
+<p><b>Why <code>sealed</code>?</b> Variation lives in the delegate, not in subclasses, so <dfn data-t="sealed">sealing</dfn> states the intent. To be fair: Microsoft's Framework Design Guidelines say <i>"DO NOT seal classes without having a good reason"</i>, but they're written for public frameworks used by strangers. In application code you control, sealing by default is common (the .NET analyzer CA1852 even suggests it for internal types), because unsealing later is easy and sealing later breaks callers.</p>
+</details>
+<div class="box interview"><h4>In an interview</h4>
+<p><b>"Delegate or interface for a strategy?"</b> "A delegate for one operation with no lifecycle: less ceremony, and lambdas carry configuration. An interface for several related operations, state, or named types. Both give Open/Closed; it's about size."</p></div>
+
+<!-- ================================================================= -->
+<h2 id="s4"><span class="n">3 · Decision</span>Factories that remember their limits</h2>
+<p class="tldr"><code>AlertRules.WindAbove(15)</code> returns a lambda that still knows "15" long after the factory returned. The compiler keeps it alive in a hidden object: a <dfn data-t="closure">closure</dfn>.</p>
+<div class="play"><h5>Try it: build rules, then send a reading</h5>
+<div class="row">
+  <label>limit <input type="number" id="cloLimit" value="15" step="1"></label>
+  <button class="b primary" id="cloAdd">AlertRules.WindAbove(limit)</button>
+  <button class="b" id="cloClear">Clear</button>
+</div>
+<div class="row" style="margin-top:10px"><label>reading's wind speed: <b id="windVal" style="font-family:var(--mono)">17</b> m/s</label><input type="range" id="windRange" min="0" max="40" value="17" style="width:240px"></div>
+<div class="closures" id="closures"></div>
+<p class="note" id="cloNote" style="margin-bottom:0">Each click creates a new AlertRule + delegate + closure object: same code, different captured limit. Two cards with different limits are FR-E4's acceptance test: the same rule with two limits.</p>
+</div>
+<figure>
+<svg viewBox="0 0 900 200" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,sans-serif">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9c978d"/></marker></defs>
+  <text x="20" y="22" fill="#9c978d" font-size="12" font-weight="600" letter-spacing="1">HEAP · after AlertRules.WindAbove(15) has returned</text>
+  <rect x="20" y="36" width="230" height="96" rx="9" fill="#252421" stroke="#d6b25e"/>
+  <text x="34" y="60" fill="#f3e7c9" font-size="13.5" font-weight="700">AlertRule</text>
+  <text x="34" y="84" fill="#cfc9be" font-size="12" font-family="ui-monospace,Consolas,monospace">Name   → "WindAbove(15)"</text>
+  <text x="34" y="108" fill="#cfc9be" font-size="12" font-family="ui-monospace,Consolas,monospace">_check → ●</text>
+  <line x1="122" y1="104" x2="318" y2="76" stroke="#9c978d" stroke-width="1.5" marker-end="url(#ar2)"/>
+  <rect x="320" y="36" width="250" height="96" rx="9" fill="#252421" stroke="#7dd3fc"/>
+  <text x="334" y="60" fill="#7dd3fc" font-size="13.5" font-weight="700">delegate object</text>
+  <text x="334" y="84" fill="#cfc9be" font-size="12" font-family="ui-monospace,Consolas,monospace">Method → the lambda's code</text>
+  <text x="334" y="108" fill="#cfc9be" font-size="12" font-family="ui-monospace,Consolas,monospace">Target → ●</text>
+  <line x1="420" y1="104" x2="638" y2="76" stroke="#9c978d" stroke-width="1.5" marker-end="url(#ar2)"/>
+  <rect x="640" y="36" width="240" height="96" rx="9" fill="#252421" stroke="#86efac"/>
+  <text x="654" y="60" fill="#86efac" font-size="13.5" font-weight="700">closure object</text>
+  <text x="654" y="80" fill="#9c978d" font-size="11">compiler-generated class</text>
+  <text x="654" y="106" fill="#cfc9be" font-size="12" font-family="ui-monospace,Consolas,monospace">limitMs = 15</text>
+  <text x="20" y="170" fill="#cfc9be" font-size="13">In C you'd write this by hand: a function pointer plus a void* to a struct holding the limit. C# builds both and pairs them for you.</text>
+</svg>
+</figure>
+<details class="more"><summary>Architect's notes: three small decisions inside the factories</summary>
+<p><b>1. The limit is part of the name.</b> FR-E4 asks for the same rule with two limits. <code>WindAbove(15)</code> and <code>WindAbove(20)</code> can then live in one publisher, because their names, and so their <code>AlertKey</code>s, differ. The builder above shows the collision in red when the limits match.</p>
+<p><b>2. Numbers use <dfn data-t="invariant">InvariantCulture</dfn>.</b> Under regional settings that use a decimal comma, such as Kazakh or Russian, <code>15.5.ToString()</code> gives <code>"15,5"</code>. Then a rule's name, part of an alert key, would depend on the machine. <code>Format(...)</code> pins it to <code>"15.5"</code>. TimeSpans use the culture-insensitive <code>"c"</code> format.</p>
+<p><b>3. Bad limits fail at construction.</b> Every comparison with <code>NaN</code> is false, so <code>WindAbove(double.NaN)</code> would silently never fire. <code>RequireNumber</code> refuses it. <code>SilentLongerThan</code> refuses zero or negative limits.</p>
+<p><b>What Microsoft's docs say about captured variables:</b> a captured variable "isn't garbage collected until the delegate that references it becomes eligible for garbage collection." That's exactly why the limit survives. If a lambda shouldn't capture anything, C# lets you mark it <code>static</code> to make accidental captures a compile error. Here capturing is the point.</p>
+</details>
+<div class="box interview"><h4>In an interview</h4>
+<p><b>"What's a closure?"</b> "A function plus the variables it captured. The compiler moves captured variables into a heap object referenced by the delegate, so they outlive the method that created them. It's how you configure behaviour without writing a class."</p></div>
+
+<!-- ================================================================= -->
+<h2 id="s5"><span class="n">4 · Decision</span>RuleContext: a parameter object, as a readonly struct</h2>
+<p class="tldr">One small immutable value bundles "this reading + the previous one". Rules won't break when it grows, and creating one per reading costs no heap allocation.</p>
+<pre><span class="k">public readonly record struct</span> <span class="t">RuleContext</span>(<span class="t">Reading</span> Current, <span class="t">Reading</span>? Previous)
+{
+    <span class="k">public</span> <span class="t">TimeSpan</span>? Gap =&gt; Previous <span class="k">is null</span> ? <span class="k">null</span> : Current.Timestamp - Previous.Timestamp;
+}</pre>
+<div class="play"><h5>Try it: process readings, count RuleContext heap objects</h5>
+<div class="row"><label>readings: <b id="nVal" style="font-family:var(--mono)">1,000,000</b></label><input type="range" id="nRange" min="3" max="7" value="6" step="1" style="width:200px"><button class="b primary" id="raceBtn">Run</button></div>
+<div class="race">
+  <div class="lane"><b style="color:var(--red)">if it were a class</b><div class="num" id="classNum">0</div><div class="bar"><i id="classBar" style="background:var(--red)"></i></div><div class="note" id="classNote">heap objects created, each garbage a moment later</div></div>
+  <div class="lane"><b style="color:var(--green)">as a struct (this code)</b><div class="num" id="structNum">0</div><div class="bar"><i id="structBar" style="background:var(--green)"></i></div><div class="note">heap objects: each context is 16 bytes inside Accept's stack frame</div></div>
+</div>
+<p class="note" style="margin-bottom:0">A conceptual count, not a measurement, and only for RuleContext. Each raised event still allocates its EventArgs object. When an event has no subscribers, <code>?.Invoke</code> skips the call and the EventArgs is never created.</p>
+</div>
+<table>
+<tr><th>The one line generates…</th><th>which gives you</th></tr>
+<tr><td>constructor + <code>Current</code>, <code>Previous</code> as <b>init-only</b> properties</td><td>rules can't modify their input. In a plain <code>record struct</code>, positional properties would be read-write; <code>readonly</code> makes them init-only.</td></tr>
+<tr><td><code>Equals</code>, <code>GetHashCode</code>, <code>==</code>, <code>!=</code></td><td><dfn data-t="valueeq">value equality</dfn>, handy in tests</td></tr>
+<tr><td><code>ToString()</code>, <code>Deconstruct</code></td><td>readable logs; <code>var (cur, prev) = context;</code></td></tr>
+</table>
+<div class="box warn"><h4>The price of a struct, and how the code pays it</h4>
+<p><code>default(RuleContext)</code> always exists and has <code>Current == null</code>, even though <code>Reading Current</code> is declared non-nullable. Nullable annotations are compile-time hints only. So <code>AlertRule.Evaluate</code> starts with <code>ArgumentNullException.ThrowIfNull(context.Current)</code>. Thanks to <dfn data-t="cae">[CallerArgumentExpression]</dfn>, the exception names <code>"context.Current"</code> automatically.</p></div>
+<details class="more"><summary>Architect's notes: is a struct really justified? Checking Microsoft's guideline honestly</summary>
+<p>Microsoft's "Choosing between class and struct" says: <i>CONSIDER a struct if instances are small and commonly short-lived</i>. That's exactly this case. But it also says <i>AVOID a struct unless it has all of</i> these characteristics:</p>
+<table>
+<tr><th>Guideline</th><th>RuleContext</th></tr>
+<tr><td>logically a single value, like <code>int</code></td><td class="meh">a pair of readings: borderline</td></tr>
+<tr><td>instance size under 16 bytes</td><td class="meh">two references = exactly 16 bytes on 64-bit: at the edge</td></tr>
+<tr><td>immutable</td><td class="yes">yes (<code>readonly</code>)</td></tr>
+<tr><td>not boxed frequently</td><td class="yes">never boxed: <code>Func&lt;RuleContext, …&gt;</code> is generic</td></tr>
+</table>
+<p>So a reviewer could push back, and that's a fair discussion. My defence: it's created per reading on a hot path, lives for microseconds, is never boxed and is immutable, so the allocation saving is real and the usual struct risks (mutation through copies, boxing) don't apply. If it grew more fields, I'd revisit. That guideline comes from the 2008 book, and modern .NET uses small multi-field structs widely, but knowing the rule and arguing against it on purpose is the senior move.</p>
+<p><b>Why a parameter object at all?</b> With <code>Func&lt;Reading, Reading?, string?&gt;</code>, the day a rule needs "the last three readings" every rule's signature changes. With a <dfn data-t="paramobj">parameter object</dfn>, I add a field and existing rules don't notice. <code>Gap</code> is computed in one place, so no rule repeats the subtraction or the null check.</p>
+</details>
+<div class="box interview"><h4>In an interview</h4>
+<p><b>"When do you choose a struct?"</b> "Small, short-lived, numerous, value-like data without identity, where avoiding an allocation per instance matters. Make it readonly, tolerate its default value, and avoid boxing by using generics. Microsoft's guideline adds 'under 16 bytes, logically one value'. I treat that as a strong default, not a law."</p></div>
+
+<!-- ================================================================= -->
+<h2 id="s6"><span class="n">5 · Decision</span>Events: announcing without knowing who listens</h2>
+<p class="tldr">FR-E1 asks for three announcements and FR-E2 for any number of subscribers that come and go at run time. That's exactly what a C# <dfn data-t="event">event</dfn> is: <code>+=</code> to subscribe, <code>-=</code> to unsubscribe, and subscribers are called in subscription order.</p>
+<div class="play" id="fan"><h5>Try it: raise AlertRaised</h5>
+<div class="row">
+  <label><input type="checkbox" id="subC" checked> Console</label>
+  <label><input type="checkbox" id="subS" checked> AlertStore</label>
+  <label><input type="checkbox" id="subT" checked> Statistics</label>
+  <label style="margin-left:10px"><input type="checkbox" id="subBoom"> AlertStore throws</label>
+  <button class="b primary" id="fanBtn">AlertRaised?.Invoke(this, e)</button>
+</div>
+<svg viewBox="0 0 900 190" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,sans-serif">
+  <rect x="20" y="60" width="200" height="70" rx="10" fill="#1d1c1a" stroke="#d6b25e" stroke-width="2"/>
+  <text x="120" y="90" fill="#f3e7c9" font-size="14" text-anchor="middle" font-weight="700">PipelinePublisher</text>
+  <text x="120" y="110" fill="#9c978d" font-size="11.5" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">AlertRaised</text>
+  <g id="subsG"></g>
+  <circle id="fanDot" class="dot" cx="220" cy="95" r="8" fill="#f9a8d4" opacity="0"/>
+</svg>
+<p class="note" id="fanMsg" style="margin:4px 0 0">Click the button to raise the event. Unticking a subscriber is <code>-=</code>: FR-E2's test, "an unsubscribed handler receives nothing more".</p>
+</div>
+<details class="more"><summary>Architect's notes: why <code>event</code>, why one EventArgs class per event, why <code>?.Invoke</code></summary>
+<p><b>Why not inject consumers?</b> Taking an <code>ILogger</code>, an <code>IAlertSink</code> and so on in the constructor would make the publisher know its consumers, so every new consumer would change it. Announcing is the <dfn data-t="observer">observer pattern</dfn>, built into C#.</p>
+<p><b>Why <code>event</code> and not a public delegate field?</b> With a field, any outsider could write <code>publisher.AlertRaised = null</code> (wiping others' subscriptions) or invoke it (faking an alert). <code>event</code> restricts outsiders to <code>+=</code> and <code>-=</code>.</p>
+<p><b>Why <code>EventHandler&lt;T&gt;</code> + a class per event?</b> Microsoft's event design guidelines say <i>"DO use System.EventHandler&lt;TEventArgs&gt;"</i>, and recommend an <dfn data-t="eventargs">EventArgs</dfn> subclass because <i>"if you use a subclass, even if initially completely empty, you will be able to add properties to the subclass when needed."</i> That's why <code>AlertRaisedEventArgs</code> wraps a single <code>Alert</code>: room to grow without breaking subscribers. Each args class here is <b>sealed, immutable</b> (one object goes to every subscriber, so none can alter it for the next) and <b>validated</b>: <code>StationSilentEventArgs</code> refuses <code>resumedAt &lt;= lastSeen</code>, and its <code>Gap</code> is computed, so it can't disagree with the two times.</p>
+<p><b>Why no <code>protected virtual OnAlertRaised</code> methods?</b> The guidelines ask for them only on unsealed classes, so subclasses can hook in. This class is sealed, so they'd serve no one.</p>
+<p><b>FR-E2 and timing:</b> <code>-=</code> builds a new delegate without that handler. A raise that has already read the old delegate finishes with it; every later raise uses the new one. So "receives nothing more" holds from the next event on.</p>
+<p><b><code>?.Invoke</code>:</b> Microsoft documents it as the thread-safe way to raise an event: the field is read once, and <dfn data-t="multicast">delegate instances are immutable</dfn>, so the snapshot can't change. It also <b>short-circuits</b>: with no subscribers, the <code>new …EventArgs(…)</code> argument isn't even evaluated.</p>
+</details>
+<div class="box interview"><h4>In an interview</h4>
+<p><b>"Delegate vs event?"</b> "An event is a delegate with access control: outsiders only subscribe and unsubscribe; only the owner raises it. Events are for one-to-many 'something happened'; delegate parameters are for one-to-one 'give me behaviour', like these rules."</p>
+<p><b>"What if a handler throws?"</b> "Per the C# docs, the exception goes to whoever raised the event and no later subscribers are called. Decide on purpose: let it propagate, or invoke handlers one by one and isolate failures."</p></div>
+
+<!-- ================================================================= -->
+<h2 id="s7"><span class="n">6 · Walkthrough</span>What one Accept() call does</h2>
+<p class="tldr">State first, then reading, then silence, then one alert per broken rule. That order is part of the contract.</p>
+<figure>
+<svg viewBox="0 0 900 380" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,sans-serif">
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9c978d"/></marker></defs>
+  <g font-size="13">
+    <rect x="40" y="14" width="400" height="40" rx="8" fill="#252421" stroke="#57534e"/><text x="56" y="39" fill="#ece9e2"><tspan font-weight="700">1</tspan>  ThrowIfNull(reading)</text>
+    <line x1="240" y1="54" x2="240" y2="70" stroke="#9c978d" marker-end="url(#ar3)"/>
+    <rect x="40" y="72" width="400" height="54" rx="8" fill="#252421" stroke="#d6b25e"/><text x="56" y="95" fill="#ece9e2"><tspan font-weight="700">2</tspan>  previous = _lastReadings[station]  (may be null)</text><text x="74" y="115" fill="#d6b25e">_lastReadings[station] = reading   ← state updated FIRST</text>
+    <line x1="240" y1="126" x2="240" y2="142" stroke="#9c978d" marker-end="url(#ar3)"/>
+    <rect x="40" y="144" width="400" height="40" rx="8" fill="#252421" stroke="#57534e"/><text x="56" y="169" fill="#ece9e2"><tspan font-weight="700">3</tspan>  context = new RuleContext(reading, previous)</text>
+    <line x1="240" y1="184" x2="240" y2="200" stroke="#9c978d" marker-end="url(#ar3)"/>
+    <rect x="40" y="202" width="400" height="40" rx="8" fill="#16241a" stroke="#86efac"/><text x="56" y="227" fill="#86efac"><tspan font-weight="700">4</tspan>  raise ReadingAccepted</text>
+    <line x1="240" y1="242" x2="240" y2="258" stroke="#9c978d" marker-end="url(#ar3)"/>
+    <rect x="40" y="260" width="400" height="40" rx="8" fill="#1e1a2a" stroke="#c4b5fd"/><text x="56" y="285" fill="#c4b5fd"><tspan font-weight="700">5</tspan>  if Gap &gt; silenceThreshold: raise StationSilent</text>
+    <line x1="240" y1="300" x2="240" y2="316" stroke="#9c978d" marker-end="url(#ar3)"/>
+    <rect x="40" y="318" width="400" height="54" rx="8" fill="#2a1a24" stroke="#f9a8d4"/><text x="56" y="341" fill="#f9a8d4"><tspan font-weight="700">6</tspan>  foreach rule, in order:</text><text x="74" y="361" fill="#f9a8d4">if rule.Evaluate(context) is { } alert → raise AlertRaised</text>
+  </g>
+  <g font-size="12.5" fill="#cfc9be">
+    <text x="480" y="100">If a subscriber throws later, the publisher's</text>
+    <text x="480" y="118">memory of this station is already right.</text>
+    <text x="480" y="172">A struct: no heap allocation per reading.</text>
+    <text x="480" y="222">Listeners see the reading before any alert about it.</text>
+    <text x="480" y="276">First reading: Gap is null, and null &gt; x is false.</text>
+    <text x="480" y="294">That's a lifted operator, no special case needed.</text>
+    <text x="480" y="340">One alert per broken rule, in configuration order:</text>
+    <text x="480" y="358">deterministic and testable.</text>
+  </g>
+  <g stroke="#57534e" stroke-dasharray="3 3"><line x1="440" y1="99" x2="474" y2="99"/><line x1="440" y1="164" x2="474" y2="168"/><line x1="440" y1="222" x2="474" y2="218"/><line x1="440" y1="280" x2="474" y2="272"/><line x1="440" y1="345" x2="474" y2="336"/></g>
+</svg>
+</figure>
+<details class="more"><summary>Architect's notes: the source, and the small C# features doing quiet work</summary>
+<pre><span class="k">public void</span> Accept(<span class="t">Reading</span> reading)
+{
+    ArgumentNullException.ThrowIfNull(reading);
+    _lastReadings.TryGetValue(reading.StationId, <span class="k">out var</span> previous);
+    _lastReadings[reading.StationId] = reading;
+    <span class="k">var</span> context = <span class="k">new</span> <span class="t">RuleContext</span>(reading, previous);
+
+    ReadingAccepted?.Invoke(<span class="k">this</span>, <span class="k">new</span> <span class="t">ReadingAcceptedEventArgs</span>(reading));
+    <span class="k">if</span> (context.Gap &gt; _silenceThreshold)
+        StationSilent?.Invoke(<span class="k">this</span>, <span class="k">new</span> <span class="t">StationSilentEventArgs</span>(reading.StationId, previous!.Timestamp, reading.Timestamp));
+    <span class="k">foreach</span> (<span class="k">var</span> rule <span class="k">in</span> _rules)
+        <span class="k">if</span> (rule.Evaluate(context) <span class="k">is</span> { } alert)
+            AlertRaised?.Invoke(<span class="k">this</span>, <span class="k">new</span> <span class="t">AlertRaisedEventArgs</span>(alert));
+}</pre>
+<ul>
+  <li><b><dfn data-t="lifted">Lifted comparison</dfn>:</b> <code>Gap</code> is a <code>TimeSpan?</code>. Microsoft's docs: for <code>&lt; &gt; &lt;= &gt;=</code>, <i>"if one or both operands are null, the result is false"</i>.</li>
+  <li><b><code>is { } alert</code></b> (<dfn data-t="pattern">property pattern</dfn>): "not null, and call it alert", a null check and a declaration in one.</li>
+  <li><b><code>previous!</code></b> (<dfn data-t="nullforgive">null-forgiving</dfn>): a non-null Gap implies a previous reading, but the compiler can't follow that through the property.</li>
+  <li><b>Bounded memory:</b> <code>_lastReadings</code> keeps only the latest reading per station, because no question needs more. A million readings from 50 stations means 50 entries.</li>
+</ul></details>
+
+<!-- ================================================================= -->
+<h2 id="s8"><span class="n">7 · Decision</span>The publisher as the importer's delegates</h2>
+<p class="tldr"><code>StationFileImporter</code> asks for <em>behaviour</em>: an <code>Action&lt;Reading&gt;</code> and an <code>Action&lt;Rejection&gt;</code>, not a <code>PipelinePublisher</code>. You pass the publisher's methods where those delegates are expected.</p>
+<pre><span class="k">public</span> StationFileImporter(<span class="t">Action</span>&lt;<span class="t">Reading</span>&gt; onAccepted, <span class="t">Action</span>&lt;<span class="t">Rejection</span>&gt; onRejected)
+
+<span class="c">// wiring the pipeline</span>
+<span class="k">var</span> importer = <span class="k">new</span> <span class="t">StationFileImporter</span>(publisher.Accept, publisher.Reject);
+
+<span class="c">// in a test: no publisher, no mocking library</span>
+<span class="k">var</span> importer = <span class="k">new</span> <span class="t">StationFileImporter</span>(readings.Add, rejections.Add);</pre>
+<p class="note">This is a <dfn data-t="methodgroup">method group conversion</dfn>: <code>publisher.Accept</code> has the shape <code>void (Reading)</code>, so it converts to <code>Action&lt;Reading&gt;</code>. It's also a small case of <dfn data-t="dip">dependency inversion</dfn>: the importer states what it needs as a function type, and anything that fits plugs in. The importer's own comment gives other examples: "add it to a store", "log it".</p>
+
+<!-- ================================================================= -->
+<h2 id="s9"><span class="n">8 · Decision</span>Validate early, fail loud</h2>
+<p class="tldr">One rule runs through the whole pipeline: <b>expected problems are returned as values; bugs are thrown as exceptions.</b> A bad line becomes a rejection, a broken file is skipped, and a buggy handler or rule stops the import after the publisher's own state was updated.</p>
+<table>
+<tr><th>Problem</th><th>Expected?</th><th>How it's reported</th></tr>
+<tr><td>a bad line</td><td class="yes">yes</td><td><code>ParseResult.Rejected</code> → <code>Reject()</code> → <code>LineRejected</code> event</td></tr>
+<tr><td>a broken file</td><td class="yes">yes</td><td><code>StationFileException</code>, caught per file → <code>FileImportResult</code>'s error</td></tr>
+<tr><td>a bug: invalid <code>Reading</code> built by code, a throwing handler or rule</td><td class="no">no</td><td>exception that stops the import</td></tr>
+</table>
+<p><code>LineParser</code> states the first row in its summary: <i>"A bad line is expected input, so it is returned as a value and never thrown as an exception."</i> It checks every range itself before calling <code>new Reading(…)</code>. So the <code>Reading</code> constructor's guards never fire for a parsed line; they're there to catch bugs.</p>
+<details class="more"><summary>Architect's notes: ParseResult, a "one or the other" result type</summary>
+<pre><span class="k">public sealed record</span> <span class="t">ParseResult</span>
+{
+    <span class="k">private</span> ParseResult(<span class="t">Reading</span>? reading, <span class="t">Rejection</span>? rejection) { … }
+    <span class="k">public</span> <span class="t">Reading</span>? Reading { <span class="k">get</span>; }
+    <span class="k">public</span> <span class="t">Rejection</span>? Rejection { <span class="k">get</span>; }
+
+    [<span class="t">MemberNotNullWhen</span>(<span class="k">true</span>, <span class="k">nameof</span>(Reading))]
+    [<span class="t">MemberNotNullWhen</span>(<span class="k">false</span>, <span class="k">nameof</span>(Rejection))]
+    <span class="k">public bool</span> IsAccepted =&gt; Reading <span class="k">is not null</span>;
+
+    <span class="k">public static</span> <span class="t">ParseResult</span> Accepted(<span class="t">Reading</span> reading) { … }
+    <span class="k">public static</span> <span class="t">ParseResult</span> Rejected(<span class="t">Rejection</span> rejection) { … }
+}</pre>
+<ul>
+  <li><b>Impossible states can't be built.</b> The constructor is private and the only ways in are <code>Accepted</code> and <code>Rejected</code>, each with a null check. "Both" and "neither" can't exist, which is what the summary promises: <i>"never both, never neither."</i></li>
+  <li><b>The compiler is told the rule.</b> <dfn data-t="mnnw">[MemberNotNullWhen]</dfn> says: when <code>IsAccepted</code> is true, <code>Reading</code> isn't null; when false, <code>Rejection</code> isn't. So the importer can write <code>_onAccepted(result.Reading)</code> inside <code>if (result.IsAccepted)</code> with no <code>!</code> and no warning.</li>
+  <li><b>Why not throw for a bad line?</b> Bad lines are normal in real files. Exceptions are for the unexpected: they're slower, they jump over code, and catching them for routine cases hides real bugs. A return value makes the caller handle both outcomes on purpose.</li>
+  <li><b>Same habits as the rest of the pipeline:</b> numbers are parsed with <code>InvariantCulture</code>, matching how <code>AlertRules</code> formats them. <code>"NaN"</code> is refused (<i>"TryParse accepts the word NaN, which is not a number"</i>), as <code>RequireNumber</code> refuses a NaN limit. And a timestamp without a zone is refused, because <i>"guessing the zone could silently shift it."</i></li>
+</ul></details>
+<figure>
+<svg viewBox="0 0 900 170" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,sans-serif">
+  <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fca5a5"/></marker></defs>
+  <g font-size="12.5">
+    <rect x="10" y="20" width="160" height="56" rx="9" fill="#2a1a24" stroke="#fca5a5"/><text x="90" y="44" fill="#ece9e2" text-anchor="middle" font-weight="600">subscriber</text><text x="90" y="62" fill="#fca5a5" text-anchor="middle">throws</text>
+    <line x1="170" y1="48" x2="222" y2="48" stroke="#fca5a5" stroke-width="1.6" marker-end="url(#ar4)"/>
+    <rect x="224" y="20" width="160" height="56" rx="9" fill="#252421" stroke="#57534e"/><text x="304" y="44" fill="#ece9e2" text-anchor="middle" font-weight="600">Accept()</text><text x="304" y="62" fill="#9c978d" text-anchor="middle">doesn't catch</text>
+    <line x1="384" y1="48" x2="436" y2="48" stroke="#fca5a5" stroke-width="1.6" marker-end="url(#ar4)"/>
+    <rect x="438" y="20" width="200" height="56" rx="9" fill="#252421" stroke="#57534e"/><text x="538" y="44" fill="#ece9e2" text-anchor="middle" font-weight="600">ImportFile()</text><text x="538" y="62" fill="#9c978d" text-anchor="middle">catches only StationFileException</text>
+    <line x1="638" y1="48" x2="690" y2="48" stroke="#fca5a5" stroke-width="1.6" marker-end="url(#ar4)"/>
+    <rect x="692" y="20" width="196" height="56" rx="9" fill="#252421" stroke="#57534e"/><text x="790" y="44" fill="#ece9e2" text-anchor="middle" font-weight="600">Import()</text><text x="790" y="62" fill="#9c978d" text-anchor="middle">throws to the caller</text>
+    <text x="10" y="112" fill="#cfc9be">Result: later files aren't imported, and no <tspan font-family="ui-monospace,Consolas,monospace">FileImportResult</tspan> list is returned, not even for files already done.</text>
+    <text x="10" y="134" fill="#cfc9be">Readings already delivered stay delivered, and the publisher's <tspan font-family="ui-monospace,Consolas,monospace">_lastReadings</tspan> is up to date.</text>
+    <text x="10" y="156" fill="#9c978d">Compare: a <tspan font-family="ui-monospace,Consolas,monospace">StationFileException</tspan> (a broken file) is caught; its result records the error and the next file is imported.</text>
+  </g>
+</svg>
+</figure>
+<details class="more"><summary>Architect's notes: what's checked, and the exact failure mechanics</summary>
+<ul>
+  <li>Threshold ≤ 0, null rules collection, a null rule, or duplicate names: rejected in the constructor (<dfn data-t="failfast">fail fast</dfn>, <dfn data-t="invariantobj">class invariant</dfn>).</li>
+  <li><code>rules.ToList()</code> takes a private copy: later changes to the caller's list can't alter the configuration, and a lazy query runs once. Same move as <code>ReadingArchive.Save</code>.</li>
+  <li>When a handler throws: no later subscribers of that event run, the exception leaves <code>Accept</code>, and remaining rules aren't evaluated. But <code>_lastReadings</code> was updated in step 2. The remarks call this deliberate: <i>"it is a bug, and the import stops so that it is seen."</i> The importer cooperates: it catches only <code>StationFileException</code> ("an unusable file does not stop the others"), so a bug passes straight through. Two failure kinds, two policies: <b>bad input is expected and survived; a bug is unexpected and stops everything.</b></li>
+<li>The models follow the same idea. <code>Reading</code> and <code>Alert</code> are sealed records whose properties have no setter, not even <code>init</code>. Every value goes through the constructor's guards, and, as <code>Reading</code>'s comment says, "a <code>with</code> expression cannot bypass the checks". So <code>Evaluate</code> can't build an invalid <code>Alert</code>, and a rule never sees an invalid <code>Reading</code>.</li>
+  <li>Not thread-safe, and documented as such: <code>Dictionary</code> isn't safe for concurrent writes, and a streaming import is sequential anyway.</li>
+</ul></details>
+
+<!-- ================================================================= -->
+<h2 id="sim"><span class="n">Try it</span>Run the whole publisher</h2>
+<p class="tldr">A JavaScript copy of <code>Accept</code>, <code>Reject</code>, <code>Evaluate</code> and the three factories: same comparisons, order and messages. Subscribers: Console, then AlertStore.</p>
+<div class="sim">
+  <div class="simtop">
+    <div class="ruleset">
+      <h5>Configuration (constructor arguments)</h5>
+      <label>silenceThreshold <input type="number" id="cfgSilence" value="3" step="0.5" min="0.5"> hours</label>
+      <label><input type="checkbox" id="r1" checked> TemperatureAbove(<input type="number" id="r1v" value="0" step="0.5">)</label>
+      <label><input type="checkbox" id="r2" checked> WindAbove(<input type="number" id="r2v" value="15" step="0.5">)</label>
+      <label><input type="checkbox" id="r3" checked> SilentLongerThan(<input type="number" id="r3v" value="4" step="0.5" min="0.5"> h)</label>
+      <label style="margin-top:10px"><input type="checkbox" id="boom"> Console's AlertRaised handler throws</label>
+      <p class="note" style="margin:6px 0 0">Changing the configuration resets the run, like constructing a new publisher.</p>
+    </div>
+    <div><h5>Feed from the importer</h5><table class="feed" id="feed"></table></div>
+  </div>
+  <div class="row" style="margin:12px 0"><button class="b primary" id="stepBtn">Next line ›</button><button class="b" id="allBtn">Run all</button><button class="b" id="resetBtn">Reset</button></div>
+  <div class="simbottom">
+    <div><h5>Event log, in the order subscribers see it</h5><div class="log" id="log"></div></div>
+    <div><h5>Publisher state</h5><div class="state" id="state"></div></div>
+  </div>
+  <p class="note" style="margin-bottom:0">Not modelled: the Reading constructor's range checks (<code>ReadingLimits</code> isn't in your files; the sample values are assumed valid). The rejection's kind and detail are LineParser's real ones; the raw line is illustrative, because <code>StationFileFormat.Separator</code> isn't in your files. Look at line 5: StationSilent fires (3.5 h &gt; 3 h) but SilentLongerThan(04:00:00) doesn't. Then tick "throws" and run again.</p>
+</div>
+
+<!-- ================================================================= -->
+<h2 id="s10"><span class="n">9 · Honest review</span>What I'd question in code review</h2>
+<p class="tldr">None of these are bugs today. They're the trade-offs a reviewer will poke at, and knowing them turns "I wrote it" into "I designed it".</p>
+<table>
+<tr><th>#</th><th>Observation</th><th>Why it matters → option</th></tr>
+<tr><td>1</td><td>Silence is detected twice: <code>silenceThreshold</code> → <code>StationSilent</code>, and the <code>SilentLongerThan</code> rule.</td><td>Both are required: FR-E1 asks for the silence <em>event</em>, and FR-E3 lists "silent station" among the example <em>rules</em>. So it's not an accident, but the two limits can disagree (simulator line 5). → Document the difference: the event is a built-in signal, the rule produces a stored alert.</td></tr>
+<tr><td>2</td><td><code>Rules</code> returns the internal <code>List</code> typed as <code>IReadOnlyList</code>.</td><td>A caller can cast back to <code>List</code> and mutate it. → store <code>list.AsReadOnly()</code> or an array.</td></tr>
+<tr><td>3</td><td>A rule returning <code>""</code> or whitespace counts as "not broken".</td><td>It protects the import, since <code>Alert</code>'s constructor rejects a blank reason. But a buggy rule that builds an empty message passes silently. → Document it in <code>AlertRule</code>'s summary, or throw so the bug is seen, in line with the class's own "bugs stop the import" policy.</td></tr>
+<tr><td>4</td><td>The <code>?.Invoke</code> comment justifies it with a handler unsubscribing "in the meantime".</td><td>That's Microsoft's documented thread-safety rationale, but this class is single-threaded. → Also mention the real benefits here: concise, and no EventArgs allocation without subscribers.</td></tr>
+<tr><td>5</td><td><code>previous!</code> relies on "non-null Gap ⇒ non-null Previous".</td><td>True, but invisible to the compiler. → <code>context.Previous is { } prev &amp;&amp; context.Gap &gt; …</code>, or teach the compiler the way <code>ParseResult</code> does: a <code>HasPrevious</code> property on <code>RuleContext</code> marked <code>[MemberNotNullWhen(true, nameof(Previous))]</code>.</td></tr>
+<tr><td>6</td><td><code>RuleContext</code> is a 16-byte, two-field struct.</td><td>Borderline against Microsoft's struct guideline (section 4). → Be ready to defend it, or make it a class.</td></tr>
+<tr><td>7</td><td>One throwing subscriber stops later subscribers and rules.</td><td>Intentional and documented. → For a service, invoke <code>GetInvocationList()</code> entries one by one.</td></tr>
+<tr><td>8</td><td>When a handler throws, <code>Import()</code> returns nothing, even for files that finished.</td><td>Their readings were delivered, but the caller loses their summaries. → Acceptable for "a bug stops everything"; otherwise collect results as you go, or wrap the exception with the results so far.</td></tr>
+<tr><td>9</td><td><code>Rejection</code> is a positional record with no guards, unlike <code>Reading</code> and <code>Alert</code>.</td><td>Safe as written: the only creator is <code>LineParser</code>'s local <code>Reject</code> function, which can't pass a null line (<code>ThrowIfNull(line)</code>). → Only a concern if other code starts creating <code>Rejection</code>s; then give it a guarded constructor like <code>Reading</code>'s.</td></tr>
+</table>
+
+<!-- ================================================================= -->
+<h2 id="s11"><span class="n">10 · The transferable part</span>How to come up with this yourself</h2>
+<p class="tldr">Patterns weren't memorised; they fell out of asking the same few questions about the problem.</p>
+<table>
+<tr><th>Ask yourself</th><th>If the answer is…</th><th>Reach for</th><th>Here</th></tr>
+<tr><td>What will change most often?</td><td>a piece of logic</td><td>delegate (one operation) or interface (several)</td><td><code>Func&lt;RuleContext, string?&gt;</code></td></tr>
+<tr><td>Who needs to know, and should I know them?</td><td>several parties; no</td><td>events (observer)</td><td>four events</td></tr>
+<tr><td>Will the inputs grow?</td><td>probably</td><td>parameter object</td><td><code>RuleContext</code></td></tr>
+<tr><td>How many, and how long-lived?</td><td>one per item, very short</td><td>small readonly struct</td><td><code>RuleContext</code></td></tr>
+<tr><td>How is each thing identified?</td><td>by name + settings</td><td>name beside behaviour; uniqueness check</td><td><code>"WindAbove(15)"</code></td></tr>
+<tr><td>Where can bad data get in?</td><td>constructors, public methods</td><td>guards; private copies; immutability</td><td>every constructor</td></tr>
+<tr><td>What state must I keep?</td><td>latest per key</td><td>dictionary keyed by the bounded thing</td><td><code>_lastReadings</code></td></tr>
+<tr><td>Who reads the output?</td><td>machines</td><td>culture-invariant formatting</td><td><code>InvariantCulture</code>, <code>:c</code></td></tr>
+<tr><td>Is this failure expected?</td><td>yes (bad input)</td><td>return a result value; save exceptions for bugs</td><td><code>ParseResult</code>, <code>Reject()</code></td></tr>
+<tr><td>What happens on failure?</td><td>must be seen; state must stay right</td><td>documented policy; update state before calling out</td><td>step 2 of <code>Accept</code></td></tr>
+</table>
+<p class="note">A habit worth stealing: write a class's <code>&lt;summary&gt;</code> and <code>&lt;remarks&gt;</code> before its code, as these files do. If you can't write them, the design isn't clear yet.</p>
+
+<!-- ================================================================= -->
+<h2 id="s12"><span class="n">11 · Check yourself</span>Eight-question quiz</h2>
+<p class="tldr">Click an answer; the explanation appears. <span id="score"></span></p>
+<div class="quiz" id="quiz"></div>
+<details class="more"><summary>Interview cheat sheet: short abstract answers</summary>
+<div class="qa"><div class="q">Design an extensible alerting or validation system.</div><div class="a">Small named rules (delegates or an interface) injected into the engine (Open/Closed), a context object as their input so it can grow, results published as events, state bounded per key, configuration validated at startup.</div></div>
+<div class="qa"><div class="q">Open/Closed principle, with an example?</div><div class="a">Add behaviour by adding code, not editing working code: an alert engine looping over injected rules; a new alert is a new rule in the list.</div></div>
+<div class="qa"><div class="q">What's a closure, and what does it cost?</div><div class="a">A lambda plus captured variables, moved by the compiler into a heap object the delegate references. Cost: that allocation and a longer lifetime for the captured data. Great for configuration; careful in hot loops.</div></div>
+<div class="qa"><div class="q">Events vs delegates?</div><div class="a">An event is a delegate with access control (outsiders only += and -=). One-to-many notification vs one-to-one behaviour.</div></div>
+<div class="qa"><div class="q">If an event handler throws?</div><div class="a">Later subscribers aren't called; the exception reaches the raiser. Propagate on purpose (fail fast) or isolate handlers. Update your own state first.</div></div>
+<div class="qa"><div class="q">When a struct?</div><div class="a">Small, short-lived, numerous, value-like, immutable, not boxed. Microsoft's guideline: under 16 bytes, logically one value. Tolerate <code>default</code>.</div></div>
+<div class="qa"><div class="q">Exceptions or result values?</div><div class="a">Return a value for failures that are a normal part of the input (a bad line in a data file); throw for situations that mean a bug or something truly unexpected. Exceptions are costly, jump over code, and catching them routinely hides real bugs. A result type with a private constructor and factory methods ("never both, never neither"), plus [MemberNotNullWhen], gives safety without exceptions.</div></div>
+<div class="qa"><div class="q">Why InvariantCulture?</div><div class="a">Text read by machines (keys, files, logs) must not depend on regional settings; 15.5 becomes "15,5" under Kazakh or Russian settings.</div></div>
+</details>
+
+<footer>
+<b>Microsoft Learn pages these facts were checked against</b><br>
+<a href="https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/delegates/using-delegates">Using delegates (multicast, exceptions)</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/lambda-expressions">Lambda expressions (captured variables, static lambdas)</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/member-access-operators">Member access operators (?. short-circuiting, thread-safe invoke)</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record">Records</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types">Nullable value types (lifted operators)</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/choosing-between-class-and-struct">Choosing between class and struct</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/event">Event design</a> ·
+<a href="https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/sealing">Sealing</a><br>
+Code: PipelinePublisher, AlertRule, AlertRules, RuleContext, the four EventArgs classes, Reading, Alert, Rejection, StationFileImporter, LineParser, ParseResult; requirements FR-E1–E4.
+</footer>
+</main>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+/* progress bar */
+addEventListener('scroll', () => { const h = document.documentElement; $('progress').style.width = (h.scrollTop / (h.scrollHeight - h.clientHeight) * 100) + '%'; });
+
+/* glossary */
+const G = {
+  strategy:['Strategy pattern','Pass the varying part of an algorithm in as a separate object or function, so it can be swapped without changing the algorithm.'],
+  ocp:['Open/Closed principle','Open for extension, closed for modification: add behaviour by adding code (a new rule), not by editing working code (the publisher).'],
+  observer:['Observer pattern','An object announces that something happened; any number of others subscribe. The announcer doesn\'t know them. C# events build this in.'],
+  delegate:['Delegate','A type-safe reference to a method, optionally with a target object. Can be stored, passed and invoked.'],
+  func:['Func<T, TResult>','A built-in generic delegate type: takes a T, returns a TResult. Action<T> is the same without a return value.'],
+  lambda:['Lambda expression','An inline anonymous function, e.g. <code>c =&gt; …</code>, convertible to a delegate type.'],
+  closure:['Closure','A lambda plus the outer variables it uses. Captured variables aren\'t garbage-collected until the delegate itself is.'],
+  sealed:['sealed','The class can\'t be inherited from. It states intent and can let the JIT call overridden methods directly.'],
+  invariant:['CultureInfo.InvariantCulture','Culture-independent formatting: "." as decimal separator everywhere. Use it for text read by machines.'],
+  valueeq:['Value equality','Equal when contents are equal, not when it\'s the same object. Records generate it.'],
+  cae:['[CallerArgumentExpression]','The compiler passes the text of an argument expression to a parameter. ThrowIfNull uses it to name "context.Current".'],
+  paramobj:['Parameter object','Bundle a method\'s inputs into one type so new inputs don\'t change every signature.'],
+  event:['event','A delegate member with access control: outsiders may only += and -=; only the declaring class can invoke it.'],
+  eventargs:['EventArgs','The (empty) base class for event data. Derive from it to carry details; EventArgs.Empty when there are none.'],
+  multicast:['Multicast / immutable delegates','A delegate can hold several methods, invoked in order. Combining creates a new delegate; existing delegate instances never change.'],
+  lifted:['Lifted operator','Operators on nullable value types. Comparisons with null return false; arithmetic with null returns null.'],
+  pattern:['Property pattern { }','<code>x is { } y</code> matches any non-null value and names it y.'],
+  nullforgive:['Null-forgiving operator (!)','Tells nullable analysis "not null here". No run-time effect.'],
+  methodgroup:['Method group conversion','Using a method name where a delegate is expected: <code>publisher.Accept</code> becomes a delegate bound to that publisher.'],
+  dip:['Dependency inversion','Both sides depend on an abstraction (here, a function type) instead of on each other\'s concrete classes.'],
+  mnnw:['[MemberNotNullWhen]','An attribute for nullable analysis: "when this bool member returns X, that member isn\'t null". It lets the compiler skip the warning after the check.'],
+  failfast:['Fail fast','Detect invalid input or configuration early and stop with a clear error.'],
+  invariantobj:['Class invariant','A condition true for every instance at all times, e.g. "no two rules share a name". Set by the constructor, kept by the methods.']
+};
+const tip = $('tip');
+document.addEventListener('mouseover', e => {
+  const d = e.target.closest('dfn[data-t]');
+  if (!d || !G[d.dataset.t]) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `<b>${G[d.dataset.t][0]}</b>${G[d.dataset.t][1]}`; tip.style.display = 'block'; moveTip(e);
+});
+document.addEventListener('mousemove', e => { if (tip.style.display === 'block') moveTip(e); });
+function moveTip(e) { const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 6) x = e.clientX - w - 14; if (y + h > innerHeight - 6) y = e.clientY - h - 14; tip.style.left = Math.max(6, x) + 'px'; tip.style.top = Math.max(6, y) + 'px'; }
+
+/* 1. add-a-rule comparison */
+let added = false;
+$('addRuleBtn').onclick = () => {
+  added = !added;
+  $('aNew').style.display = $('bNew').style.display = added ? 'block' : 'none';
+  $('aBadge').className = 'badge ' + (added ? 'bad' : 'idle');
+  $('aBadge').textContent = added ? 'PipelinePublisher.cs edited → recompile, retest the publisher' : 'PipelinePublisher.cs: unchanged';
+  $('bBadge').className = 'badge ' + (added ? 'good' : 'idle');
+  $('bBadge').textContent = added ? 'PipelinePublisher.cs untouched: one more value in a list' : 'PipelinePublisher.cs: unchanged';
+  $('addRuleBtn').textContent = added ? 'Remove it again' : 'Add a humidity rule';
+};
+
+/* 2. closure builder */
+const clos = [];
+function drawClos() {
+  const wind = +$('windRange').value; $('windVal').textContent = wind;
+  const names = clos.map(l => `WindAbove(${l})`);
+  $('closures').innerHTML = clos.map((l, i) => {
+    const dup = names.indexOf(names[i]) !== i;
+    const broken = wind > l;
+    return `<div class="clo${dup ? ' dup' : ''}"><div class="nm">AlertRule "WindAbove(${l})"</div><div>→ delegate → closure { <span class="cap">limitMs = ${l}</span> }</div>
+      <div class="res">${broken ? `<span class="badge bad">broken: "Wind ${wind} m/s is above ${l} m/s."</span>` : '<span class="badge good">null: not broken</span>'}</div>
+      ${dup ? '<div class="note" style="color:var(--red)">same name as an earlier rule: both would produce the same AlertKey (station, time, rule name), so the publisher\'s constructor throws "Two rules are named \'WindAbove(' + l + ')\'."</div>' : ''}</div>`;
+  }).join('');
+}
+$('cloAdd').onclick = () => { const v = $('cloLimit').value; if (v === '' || !isFinite(+v)) return; if (clos.length >= 4) clos.shift(); clos.push(+v); drawClos(); };
+$('cloClear').onclick = () => { clos.length = 0; drawClos(); };
+$('windRange').oninput = drawClos;
+clos.push(15, 20); drawClos();
+
+/* 3. allocation race */
+const fmtN = n => n.toLocaleString('en-US');
+function nVal() { return 10 ** +$('nRange').value; }
+$('nRange').oninput = () => { $('nVal').textContent = fmtN(nVal()); };
+$('raceBtn').onclick = () => {
+  const N = nVal(), t0 = performance.now();
+  $('classBar').style.width = '0'; $('structBar').style.width = '0';
+  requestAnimationFrame(() => { $('classBar').style.width = '100%'; $('structBar').style.width = '0%'; });
+  (function tick() {
+    const k = Math.min(1, (performance.now() - t0) / 1000);
+    $('classNum').textContent = fmtN(Math.round(N * k));
+    $('structNum').textContent = '0';
+    if (k < 1) requestAnimationFrame(tick);
+    else $('classNote').textContent = `heap objects created: about ${fmtN(N * 32)} bytes of short-lived garbage (≈32 bytes each on 64-bit: header + type pointer + two references)`;
+  })();
+};
+
+/* 4. event fan-out */
+const SUBS = [{ id: 'subC', name: 'Console', y: 30 }, { id: 'subS', name: 'AlertStore', y: 95 }, { id: 'subT', name: 'Statistics', y: 160 }];
+function drawSubs(state = {}) {
+  $('subsG').innerHTML = SUBS.map(s => {
+    const on = $(s.id).checked, st = state[s.name];
+    const stroke = st === 'ok' ? '#86efac' : st === 'boom' ? '#fca5a5' : st === 'skip' ? '#57534e' : (on ? '#9c978d' : '#3a3833');
+    const label = !on ? 'not subscribed' : st === 'ok' ? 'handler ran ✓' : st === 'boom' ? 'threw 💥' : st === 'skip' ? 'never called' : 'subscribed';
+    return `<line x1="220" y1="95" x2="640" y2="${s.y}" stroke="${on ? '#3a3833' : '#262522'}" stroke-dasharray="4 4"/>
+      <rect x="640" y="${s.y - 22}" width="240" height="44" rx="9" fill="#252421" stroke="${stroke}" stroke-width="2" opacity="${on ? 1 : .45}"/>
+      <text x="656" y="${s.y - 2}" fill="#ece9e2" font-size="13.5" font-weight="600">${s.name}</text>
+      <text x="656" y="${s.y + 14}" fill="${stroke === '#3a3833' ? '#6f6a62' : stroke}" font-size="11.5">${label}</text>`;
+  }).join('');
+}
+SUBS.forEach(s => $(s.id).onchange = () => drawSubs()); $('subBoom').onchange = () => drawSubs();
+drawSubs();
+let fanBusy = false;
+$('fanBtn').onclick = async () => {
+  if (fanBusy) return; fanBusy = true;
+  const dot = $('fanDot'), list = SUBS.filter(s => $(s.id).checked), state = {};
+  drawSubs(state);
+  if (!list.length) { $('fanMsg').innerHTML = 'No subscribers: <code>AlertRaised</code> is null, so <code>?.Invoke</code> skips the call. The <code>new AlertRaisedEventArgs(…)</code> argument isn\'t even evaluated.'; fanBusy = false; return; }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let stopped = false;
+  for (const s of list) {
+    if (stopped) { state[s.name] = 'skip'; continue; }
+    dot.setAttribute('cx', 220); dot.setAttribute('cy', 95); dot.style.opacity = 1; dot.setAttribute('fill', '#f9a8d4');
+    await wait(60);
+    dot.setAttribute('cx', 640); dot.setAttribute('cy', s.y);
+    $('fanMsg').textContent = `Invoking ${s.name}'s handler…`;
+    await wait(600);
+    if (s.name === 'AlertStore' && $('subBoom').checked) { state[s.name] = 'boom'; dot.setAttribute('fill', '#fca5a5'); stopped = true; }
+    else state[s.name] = 'ok';
+    drawSubs(state);
+    await wait(250);
+  }
+  dot.style.opacity = 0;
+  drawSubs(state);
+  $('fanMsg').innerHTML = stopped
+    ? 'AlertStore threw: the exception goes back to <code>Accept()</code> and no later subscriber is called. That\'s documented C# behaviour for multicast delegates.'
+    : `All ${list.length} subscriber(s) ran, in subscription order, with the same immutable <code>AlertRaisedEventArgs</code> object.`;
+  fanBusy = false;
+};
+
+/* 5. publisher simulator */
+const FEED = [
+  { st: 'AST-01', t: 360, temp: -18.5, wind: 4.2 },
+  { st: 'KRG-02', t: 360, temp: -14, wind: 6.8 },
+  { st: 'AST-01', t: 420, temp: -19.25, wind: 3.9 },
+  { rej: true, line: 4, raw: 'AST-01 · 2026-12-04T07:30:00Z · abc · …', why: 'TemperatureC is not a number.', kind: 'InvalidFormat' },
+  { st: 'KRG-02', t: 570, temp: -12, wind: 15.5 },
+  { st: 'AST-01', t: 480, temp: 2, wind: 21 },
+  { st: 'AST-01', t: 750, temp: 3.5, wind: 8 },
+  { st: 'KRG-02', t: 600, temp: -11, wind: 12 }
+];
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const tsC = m => { const d = Math.floor(m / 1440), r = m % 1440; return (d ? d + '.' : '') + hhmm(r) + ':00'; };
+const tsU = m => `2026-12-04 ${hhmm(m)}:00Z`;
+const fmt = v => String(v);
+let pub, idx, stopped, alertStore;
+function makeRules() {
+  const rules = [];
+  if ($('r1').checked) { const L = +$('r1v').value; rules.push({ name: `TemperatureAbove(${fmt(L)})`, check: c => c.cur.temp > L ? `Temperature ${fmt(c.cur.temp)} °C is above ${fmt(L)} °C.` : null }); }
+  if ($('r2').checked) { const L = +$('r2v').value; rules.push({ name: `WindAbove(${fmt(L)})`, check: c => c.cur.wind > L ? `Wind ${fmt(c.cur.wind)} m/s is above ${fmt(L)} m/s.` : null }); }
+  if ($('r3').checked) { const L = Math.round(+$('r3v').value * 60); rules.push({ name: `SilentLongerThan(${tsC(L)})`, check: c => (c.gap !== null && c.gap > L) ? `No reading for ${tsC(c.gap)} (since ${tsU(c.prev.t)}); the limit is ${tsC(L)}.` : null }); }
+  return rules;
+}
+function reset() {
+  pub = { threshold: Math.round(+$('cfgSilence').value * 60), rules: makeRules(), last: new Map() };
+  idx = 0; stopped = false; alertStore = [];
+  $('log').innerHTML = `<div class="sep">new PipelinePublisher(${tsC(pub.threshold)}, [${pub.rules.map(r => r.name).join(', ')}])</div>`;
+  render(null);
+}
+function log(cls, html) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; $('log').appendChild(d); $('log').scrollTop = 1e9; }
+class HandlerException extends Error {}
+function raise(name, desc, payload) {
+  log(name, `<span class="ev">${name}</span> ${desc}`);
+  if (name === 'AlertRaised' && $('boom').checked) throw new HandlerException('Console handler threw an exception');
+  if (name === 'AlertRaised') alertStore.push(payload);
+}
+function accept(r) {
+  const prev = pub.last.get(r.st) || null;
+  pub.last.set(r.st, r);
+  const ctx = { cur: r, prev, gap: prev ? r.t - prev.t : null };
+  raise('ReadingAccepted', `${r.st} ${hhmm(r.t)} · ${fmt(r.temp)} °C · ${fmt(r.wind)} m/s`);
+  if (ctx.gap !== null && ctx.gap > pub.threshold) raise('StationSilent', `${r.st}: last seen ${hhmm(prev.t)}, resumed ${hhmm(r.t)}, gap ${tsC(ctx.gap)}`);
+  for (const rule of pub.rules) { const reason = rule.check(ctx); if (reason !== null && reason.trim() !== '') raise('AlertRaised', `Alert(${r.st}, ${hhmm(r.t)}, ${rule.name}, "${reason}")`, rule.name); }
+  return ctx;
+}
+function step() {
+  if (stopped || idx >= FEED.length) return;
+  const item = FEED[idx]; log('sep', `── line ${idx + 1} ──`); let ctx = null;
+  try { if (item.rej) raise('LineRejected', `Rejection(LineNumber ${item.line}, ProblemKind.${item.kind}, RawText "${item.raw}", Detail "${item.why}")`); else ctx = accept(item); idx++; }
+  catch (e) {
+    if (!(e instanceof HandlerException)) throw e;
+    idx++; stopped = true;
+    log('boom', `💥 ${e.message}.`);
+    log('boom', '   AlertStore was never called for this alert; remaining rules were not evaluated.');
+    log('boom', `   The exception propagates out of Accept() and through StationFileImporter (it catches only StationFileException): Import() throws, later files aren't imported. _lastReadings[${item.st}] was already updated.`);
+  }
+  render(ctx, item);
+}
+function render(ctx, item) {
+  $('feed').innerHTML = '<tr><th>#</th><th>station</th><th>UTC</th><th>temp</th><th>wind</th></tr>' + FEED.map((f, i) => {
+    const cls = (i < idx ? 'done' : (i === idx && !stopped ? 'next' : '')) + (f.rej ? ' rej' : '');
+    return f.rej ? `<tr class="${cls}"><td>${i + 1}</td><td colspan="4">rejected: ${f.why}</td></tr>` : `<tr class="${cls}"><td>${i + 1}</td><td>${f.st}</td><td>${hhmm(f.t)}</td><td>${fmt(f.temp)} °C</td><td>${fmt(f.wind)} m/s</td></tr>`;
+  }).join('');
+  const last = [...pub.last.entries()].map(([k, v]) => `<div class="${item && item.st === k ? 'chg' : ''}">  ["${k}"] = ${hhmm(v.t)}, ${fmt(v.temp)} °C, ${fmt(v.wind)} m/s</div>`).join('') || '<div>  (empty)</div>';
+  const c = ctx ? `<div><span class="lbl">RuleContext of the last reading</span></div><div>  Current  = <b>${ctx.cur.st} ${hhmm(ctx.cur.t)}</b></div><div>  Previous = <b>${ctx.prev ? ctx.prev.st + ' ' + hhmm(ctx.prev.t) : 'null'}</b></div><div>  Gap      = <b>${ctx.gap === null ? 'null' : tsC(ctx.gap)}</b></div>` : '';
+  $('state').innerHTML = `<div><span class="lbl">_lastReadings</span> (${pub.last.size})</div>${last}<div style="margin-top:8px"><span class="lbl">_rules</span> (${pub.rules.length})</div>${pub.rules.map(r => `<div>  ${r.name}</div>`).join('') || '<div>  (none)</div>'}<div style="margin-top:8px">${c}</div><div style="margin-top:8px"><span class="lbl">AlertStore received</span> <b>${alertStore.length}</b></div>${stopped ? '<div style="color:var(--red);margin-top:6px">import stopped by the exception</div>' : ''}`;
+  $('stepBtn').disabled = $('allBtn').disabled = stopped || idx >= FEED.length;
+}
+$('stepBtn').onclick = step;
+$('allBtn').onclick = () => { while (!stopped && idx < FEED.length) step(); };
+$('resetBtn').onclick = reset;
+['cfgSilence', 'r1', 'r1v', 'r2', 'r2v', 'r3', 'r3v', 'boom'].forEach(id => $(id).addEventListener('change', reset));
+reset();
+
+/* 6. quiz */
+const QUIZ = [
+  { q: 'You need a new "PressureDropFast" rule. What has to change?', o: ['PipelinePublisher.Accept()', 'Only the code that builds the rule list', 'The signature of every existing rule', 'Every EventArgs class'], a: 1, w: 'Rules are values passed to the constructor. The publisher loops over whatever it was given (Open/Closed).' },
+  { q: 'A station\'s first reading arrives, so Gap is null. What is context.Gap > threshold?', o: ['false', 'true', 'it throws InvalidOperationException', 'null'], a: 0, w: 'Lifted comparison operators return false when an operand is null, so no special case is needed.' },
+  { q: 'Console is subscribed before AlertStore. Console\'s handler throws. What happens to AlertStore?', o: ['It runs anyway', 'It is never called for this event', 'It runs after the exception is logged', 'It receives null'], a: 1, w: 'With a multicast delegate, no subsequent methods in the invocation list are called once one throws.' },
+  { q: 'Why does the rule name "WindAbove(15.5)" use InvariantCulture?', o: ['It is faster', 'double requires it', 'So the key doesn\'t become "WindAbove(15,5)" on a machine with comma settings', 'To remove trailing zeros'], a: 2, w: 'The name is part of the alert key, and keys must not depend on regional settings.' },
+  { q: 'Why can\'t outside code write publisher.AlertRaised = null?', o: ['Because the class is sealed', 'Because it is declared with the event keyword', 'Because the type is nullable', 'Because of readonly'], a: 1, w: '"event" restricts outsiders to += and -=; only the declaring class can assign or invoke it.' },
+  { q: 'Why does the publisher refuse two rules with the same name?', o: ['Dictionary keys must be unique', 'The rule name is part of AlertKey (station, time, rule name), so their alerts would collide in storage', 'C# forbids duplicate strings', 'Delegates must be unique'], a: 1, w: 'Alert.Key = new AlertKey(StationId, Timestamp, RuleName). Same name, same reading means two alerts with one key.' },
+  { q: 'A line in a file has "abc" as its temperature. How does LineParser report it?', o: ['It throws FormatException', 'It returns ParseResult.Rejected with ProblemKind.InvalidFormat', 'It returns null', 'The Reading constructor throws'], a: 1, w: 'A bad line is expected input, so it is returned as a value. Exceptions are kept for bugs.' },
+  { q: 'Reading Current is non-nullable. Why does Evaluate still check context.Current for null?', o: ['default(RuleContext) exists and has null fields', 'Old compiler versions', 'Reading is a struct', 'Performance'], a: 0, w: 'Every struct has a default value with zeroed fields. Nullable annotations are compile-time only.' }
+];
+let score = 0, answered = 0;
+$('quiz').innerHTML = QUIZ.map((x, i) => `<div class="qq" id="q${i}"><p>${i + 1}. ${x.q}</p><div class="opts">${x.o.map((o, j) => `<button data-q="${i}" data-o="${j}">${o}</button>`).join('')}</div><div class="why">${x.w}</div></div>`).join('');
+$('quiz').querySelectorAll('button').forEach(btn => btn.onclick = () => {
+  const i = +btn.dataset.q, j = +btn.dataset.o, box = $('q' + i);
+  if (box.classList.contains('answered')) return;
+  box.classList.add('answered'); answered++;
+  if (j === QUIZ[i].a) { btn.classList.add('right'); score++; }
+  else { btn.classList.add('wrong'); box.querySelector(`button[data-o="${QUIZ[i].a}"]`).classList.add('right'); }
+  $('score').textContent = `Score: ${score} / ${answered}`;
+});
+</script>
+</body>
+</html>

@@ -154,6 +154,21 @@ Station `ST-01`, 2 January, from 5 stations × 100,000 lines, 10% broken, seed 4
 - **Problems with an archive throw `ArchiveException`,** with a message for the user. As on Day 2, only file-related errors are converted. Anything else is a bug and is not hidden.
 - **The order of readings is kept,** so the loaded list equals the saved list item by item.
 
+### Day 4: events and alert rules
+
+- **One publisher, `PipelinePublisher`, sits between the importer and everything else.** Its `Accept` and `Reject` methods are the two delegates the importer already takes (`new StationFileImporter(publisher.Accept, publisher.Reject)`), so the importer did not change. Storage, logging and the console subscribe to the publisher's events instead.
+- **Four events:** `ReadingAccepted`, `LineRejected`, `StationSilent` and `AlertRaised`. They use the standard `EventHandler<T>` shape (sender + arguments), so any .NET developer recognises them and new fields can be added to an arguments class without breaking handlers.
+- **Events, not a list of callbacks.** The `event` keyword lets outsiders only subscribe (`+=`) and unsubscribe (`-=`). They cannot raise the event or remove other handlers. Any number of handlers can subscribe or unsubscribe at run time, including from inside a handler: a multicast delegate cannot change, so a raise that has already started still calls the list it began with.
+- **A rule is a small object holding a name and a delegate (`Func<RuleContext, string?>`).** A plain delegate would be enough to check a reading, but every alert must say which rule it broke, and a delegate has no name. An interface would make each new rule a new class. With this shape a new rule is one lambda, and the publisher never changes (FR-E3). The delegate returns the reason, or null when the rule holds, so one call both checks and explains.
+- **Limits are parameters of factory methods** (`AlertRules.TemperatureAbove(30)`, `WindAbove(15)`, `SilentLongerThan(10 min)`). The limit is part of the rule's name, for example `TemperatureAbove(30)`. Two rules of one kind with different limits can then run side by side without sharing alert keys. Two rules with exactly the same name are refused.
+- **"Above" means strictly above.** A value equal to the limit does not raise an alert.
+- **A rule sees the new reading and the station's previous one (`RuleContext`).** This is enough for the silent-station rule and for rules about change, such as a temperature jump. The publisher keeps only the latest reading per station, so memory grows with the number of stations, not readings.
+- **Silence is measured between readings, not against the clock.** The data is historical, so "now" means nothing. A station counts as silent when its next accepted reading comes more than the threshold after the previous one. The alert carries the time of the reading that ended the silence, because that is when it was noticed. A rejected line does not count as hearing from the station. Time going backwards is not a silence.
+- **`StationSilent` and the silent-station rule both exist.** The event is a happening the pipeline always announces (FR-E1), with its own threshold. The rule is optional, has its own limit, and produces a stored `Alert` that reports can count.
+- **Order of events for one reading:** `ReadingAccepted`, then `StationSilent` if there was a gap, then one `AlertRaised` per broken rule, in rule order.
+- **If a handler or a rule throws, the import stops and the exception is not hidden.** This follows the Day 2 policy: bad data is expected and handled, but an exception from our own code is a bug. Swallowing it would leave a store or a log silently incomplete. The publisher saves the station's last reading before raising any event, so its own state is still correct after an exception.
+- **The publisher is not thread-safe yet,** like the store. Concurrent import (day 6) must address this.
+
 ## Measured numbers
 
 From `StreamingMeasurementTests` (run them with `dotnet test --filter "FullyQualifiedName~StreamingMeasurementTests" --logger "console;verbosity=detailed"`). Machine: the author's Windows 10 PC, .NET 10, Debug build.
